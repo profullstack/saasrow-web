@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
-const finishSignIn = vi.fn()
+const { finishSignIn, accountForCoinpay } = vi.hoisted(() => ({
+  finishSignIn: vi.fn(),
+  accountForCoinpay: vi.fn(async (sub: string) => ({ id: `acct-${sub}`, email: `${sub}@coinpay.saasrow.invalid` })),
+}))
 vi.mock('@profullstack/coinpay-onboard/oauth', async (orig) => ({ ...(await orig<object>()), finishSignIn }))
 vi.mock('@/lib/apiAuth', () => ({ createApiKey: vi.fn(async () => ({ api_key: 'sr_live_key' })), authenticate: vi.fn(async () => null) }))
-const accountForCoinpay = vi.fn(async (sub: string) => ({ id: `acct-${sub}`, email: `${sub}@coinpay.saasrow.invalid` }))
 vi.mock('@/lib/coinpaySignin', async (orig) => ({ ...(await orig<object>()), accountForCoinpay }))
 
 import { flowCookie } from '@/lib/coinpaySignin'
