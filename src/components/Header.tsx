@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useState, useEffect } from 'react'
 import { Menu, X, Heart, Zap, Gift } from 'lucide-react'
 import { callFn } from '@/lib/clientApi'
-import { requestSignInCode, useMember, verifySignInCode } from '@/lib/member'
+import { requestSignInCode, signInWithCoinpay, useMember, verifySignInCode } from '@/lib/member'
 
 interface HeaderProps {
   isManagementPage?: boolean
@@ -28,6 +28,33 @@ export function Header({ isManagementPage = false }: HeaderProps) {
     updateBookmarkCount()
     window.addEventListener('storage', updateBookmarkCount)
     return () => window.removeEventListener('storage', updateBookmarkCount)
+  }, [])
+
+  // "Sign in with CoinPay" shows only when this deploy has a CoinPay OAuth client.
+  const [coinpayEnabled, setCoinpayEnabled] = useState(false)
+  useEffect(() => {
+    if (!showSignIn) return
+    fetch('/api/v1/coinpay/oauth/status')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { enabled?: boolean } | null) => setCoinpayEnabled(!!j?.enabled))
+      .catch(() => setCoinpayEnabled(false))
+  }, [showSignIn])
+
+  // Back from CoinPay with an error: reopen the dialog and say what happened.
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    const err = url.searchParams.get('signin_error')
+    if (!err) return
+    url.searchParams.delete('signin_error')
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash)
+    const text =
+      err === 'coinpay_denied'
+        ? 'CoinPay sign-in was cancelled.'
+        : err === 'coinpay_linked_elsewhere'
+          ? 'That CoinPay account is already linked to another SaaSRow account.'
+          : 'CoinPay sign-in did not complete. Please try again.'
+    setMessage({ type: 'error', text })
+    setShowSignIn(true)
   }, [])
 
   // "Sign in" links elsewhere on the page (EarnKarmaNudge, Comments) open this dialog.
@@ -300,6 +327,18 @@ export function Header({ isManagementPage = false }: HeaderProps) {
                 ×
               </button>
             </div>
+            {coinpayEnabled && (
+              <div className="mb-6">
+                <button
+                  type="button"
+                  onClick={signInWithCoinpay}
+                  className="w-full px-6 py-3 rounded-full bg-white text-neutral-900 font-roboto text-lg font-semibold hover:bg-gray-200 transition-all"
+                >
+                  Sign in with CoinPay
+                </button>
+                <p className="text-gray-400 text-sm text-center mt-3 font-roboto">or get a code by email</p>
+              </div>
+            )}
 
             <p className="text-white/70 mb-6 font-ubuntu">
               Sign in to earn karma: upvotes, reviews, comments and shares all count, and every 500

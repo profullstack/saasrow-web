@@ -188,6 +188,27 @@ export function adoptManagementToken(token: string) {
     .catch(() => undefined)
 }
 
+/**
+ * Back from "Sign in with CoinPay" (?signed_in=coinpay): the callback put a
+ * website key in the member cookie; read who that is and forget the marker.
+ */
+export async function adoptCoinpaySignIn(): Promise<void> {
+  if (typeof window === 'undefined') return
+  const url = new URL(window.location.href)
+  if (url.searchParams.get('signed_in') !== 'coinpay') return
+  url.searchParams.delete('signed_in')
+  window.history.replaceState(null, '', url.pathname + url.search + url.hash)
+  const res = await fetch('/api/v1/me', { credentials: 'same-origin', headers: memberHeaders() }).catch(() => null)
+  const me = res && res.ok ? ((await res.json().catch(() => null)) as { user?: { email?: string } } | null) : null
+  if (me?.user?.email) setMember({ email: me.user.email })
+}
+
+/** Start "Sign in with CoinPay" (a full-page trip to CoinPay and back to this page). */
+export function signInWithCoinpay(): void {
+  const here = window.location.pathname + window.location.search
+  window.location.href = `/api/v1/coinpay/oauth/start?return=${encodeURIComponent(here)}`
+}
+
 /** Sign out: the server revokes the website key and clears the cookie. */
 export async function signOut() {
   await fetch('/api/v1/auth/web', { method: 'DELETE', credentials: 'same-origin', headers: memberHeaders() }).catch(
@@ -208,6 +229,7 @@ export function useMember() {
 
   useEffect(() => {
     let cancelled = false
+    void adoptCoinpaySignIn()
     const load = () => {
       const m = getMember()
       setMemberState(m)
