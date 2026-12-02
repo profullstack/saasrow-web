@@ -28,7 +28,7 @@ export function privateAddress(ip: string): boolean {
   return v === '::' || v === '::1' || v.startsWith('fc') || v.startsWith('fd') || v.startsWith('fe80')
 }
 
-async function assertPublic(url: string): Promise<void> {
+export async function assertPublic(url: string): Promise<void> {
   const u = new URL(url)
   if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new SafeFetchError('only http and https are fetched')
   if (u.username || u.password) throw new SafeFetchError('URLs with credentials are not fetched')

@@ -4,7 +4,7 @@
  * deliveries, and the drainer that sends them with retries and backoff
  * (@profullstack/webhooks, src/lib/webhooks/hub.ts). Also starts the badge
  * checker: free listings are live only while their site links back
- * (src/lib/badge.ts).
+ * (src/lib/badge.ts), and the bulk submit worker (src/lib/bulk.ts).
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return
@@ -13,4 +13,7 @@ export async function register() {
   startWebhooks()
   const { startBadgeChecks } = await import('@/lib/badge')
   startBadgeChecks()
+  // Bulk submit: resume the queue a restart interrupted (src/lib/bulk.ts).
+  const { startBulkWorker } = await import('@/lib/bulk')
+  startBulkWorker()
 }

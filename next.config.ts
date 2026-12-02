@@ -17,6 +17,9 @@ const config: NextConfig = {
   // server.js always lands at the top of .next/standalone.
   outputFileTracingRoot: new URL('.', import.meta.url).pathname,
   reactStrictMode: true,
+  // Bulk submit's engine loads optional modules (playwright, bullmq, ioredis)
+  // by name only when configured; bundling it would try to resolve them.
+  serverExternalPackages: ['@profullstack/bulk-submit', '@profullstack/scraper-daemon', '@profullstack/ai-providers', 'postgres'],
   images: {
     remotePatterns: supabaseHost
       ? [{ protocol: 'https', hostname: supabaseHost, pathname: '/storage/v1/object/public/**' }]

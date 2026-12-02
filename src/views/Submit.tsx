@@ -597,6 +597,16 @@ export default function SubmitPage() {
               : 'Review and edit the information before submitting'}
           </p>
 
+          {step === 'url' && (
+            <p className="text-white/70 text-center font-ubuntu -mt-4 mb-8">
+              Listing a lot of sites?{' '}
+              <a href="/submit/bulk" className="text-[#4FFFE3] underline">
+                Paste them all at Bulk Submit
+              </a>{' '}
+              and each one is checked, described and listed on its own.
+            </p>
+          )}
+
           {step === 'url' && userTier === 'free' && (
             <div className="mb-8 bg-gradient-to-br from-[#3a3a3a] to-[#2a2a2a] rounded-2xl p-6 border border-[#4FFFE3]/20">
               <h2 className="text-white text-xl font-bold font-ubuntu mb-4 text-center">
