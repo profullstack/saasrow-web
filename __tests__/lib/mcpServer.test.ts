@@ -162,6 +162,7 @@ describe('tools/list', () => {
     const res = await handleMcpMessage({ id: 1, method: 'tools/list' })
     const tools = resultOf(res).tools as Array<{ name: string; inputSchema: unknown }>
     expect(tools.map((t) => t.name).sort()).toEqual([
+      'batch_status',
       'check_badge',
       'create_invite',
       'create_listing',
@@ -183,6 +184,7 @@ describe('tools/list', () => {
       'redeem_karma_credit',
       'rotate_webhook_secret',
       'search_products',
+      'submit_domains',
       'test_webhook',
       'update_listing',
       'update_webhook',

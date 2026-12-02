@@ -39,6 +39,7 @@ import { createInviteFor, inviteOverview, redeemCreditCode } from './credits'
 import { siteOriginFrom } from './inviteRules'
 import { WebhookError } from '@profullstack/webhooks'
 import { getHooks, WEBHOOK_EVENT_HELP, WEBHOOK_EVENT_TYPES } from './webhooks/hub'
+import { TOOL_SCHEMAS as BULK_SCHEMAS } from '@profullstack/bulk-submit/mcp'
 
 const SITE_ORIGIN = 'https://saasrow.pwa.pit.world'
 const mcpOrigin = (ctx: McpContext) => (ctx.request ? siteOriginFrom(ctx.request.headers) : SITE_ORIGIN)
@@ -356,7 +357,27 @@ export const WRITE_TOOLS = [
   },
 ] as const
 
-export const TOOLS = [...READ_TOOLS, ...WRITE_TOOLS] as const
+/**
+ * Bulk submit (src/lib/bulkMcp.ts). Open to anyone like the paste page: with
+ * no API key the caller's address gets the anonymous daily cap, with one the
+ * account gets the member cap.
+ */
+export const BULK_TOOLS = [
+  {
+    name: 'submit_domains',
+    description:
+      'Submit many websites to SaaSRow at once. Each domain is validated (resolves, real HTTPS page, not parked, not already listed), scanned (ThreatCrush reputation, adult, noindex), described and categorised by AI, screenshotted and published with no human review. Returns a batchId; follow it with batch_status. 50 domains a day without an API key, 1,000 with one.',
+    inputSchema: BULK_SCHEMAS.submit_domains,
+  },
+  {
+    name: 'batch_status',
+    description:
+      'Progress of a submit_domains batch: per domain, which of validate / scan / enrich / publish passed, the listing URL once published, and why anything was rejected.',
+    inputSchema: BULK_SCHEMAS.batch_status,
+  },
+] as const
+
+export const TOOLS = [...READ_TOOLS, ...WRITE_TOOLS, ...BULK_TOOLS] as const
 
 const WRITE_TOOL_NAMES = new Set<string>(WRITE_TOOLS.map((t) => t.name))
 
@@ -389,6 +410,11 @@ async function callTool(name: string, args: Record<string, unknown>, ctx: McpCon
   const principal = ctx.principal as ApiPrincipal
 
   switch (name) {
+    case 'submit_domains':
+    case 'batch_status': {
+      const { callBulkTool } = await import('./bulkMcp')
+      return callBulkTool(name, args, ctx)
+    }
     case 'search_products': {
       // Adult (18+): members-only, and only when asked for by name.
       if (isAdultCategory(args.category)) {

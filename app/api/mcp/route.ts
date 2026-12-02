@@ -3,6 +3,7 @@ import {
   DEFAULT_PROTOCOL_VERSION,
   READ_TOOLS,
   WRITE_TOOLS,
+  BULK_TOOLS,
   type JsonRpcRequest,
   type McpContext,
 } from '@/lib/mcpServer'
@@ -42,6 +43,7 @@ export function GET() {
     tools: {
       read: READ_TOOLS.map(summarize),
       write: WRITE_TOOLS.map(summarize),
+      bulk_submit: BULK_TOOLS.map(summarize),
     },
     usage: {
       claude_code: `claude mcp add --transport http saasrow ${base}/api/mcp`,
