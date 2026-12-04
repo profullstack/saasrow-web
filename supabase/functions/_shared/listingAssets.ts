@@ -3,11 +3,11 @@
 // (`node --experimental-strip-types`). Both the `complete-listing` function
 // and `scripts/backfill-listing-assets.mjs` build on this file.
 //
-// Screenshots come from a provider chain. Paid providers go first when their
-// key is present; two keyless public services follow so a listing is never
-// left without an image just because a subscription lapsed. Adding a paid key
-// (SCREENSHOT_API_KEY for ScreenshotOne) makes it the first choice with no
-// code change.
+// Screenshots come from a provider chain. c0mpute's own `crawl.screenshot`
+// (a worker's headless Chromium, C0MPUTE_SCREENSHOT_KEY = a c0k_ key) goes
+// first; paid providers follow when their key is present, then two keyless
+// public services, so a listing is never left without an image just because
+// one source is down or out of calls.
 
 export interface ExtractedAssets {
   favicon: string | null
@@ -300,8 +300,61 @@ export interface Screenshot extends Fetched {
 
 export type ScreenshotProvider = (url: string, fetchFn: typeof fetch) => Promise<Fetched | null>
 
+/** Base64 to bytes without Buffer, so this runs in Deno and Node alike. */
+function fromBase64(b64: string): Uint8Array {
+  const bin = atob(b64)
+  const out = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i)
+  return out
+}
+
+/**
+ * c0mpute `crawl.screenshot`: a worker's own headless Chromium on the c0mpute
+ * network (https://c0mpute.com/docs#screenshot), called through the tools
+ * API with a `c0k_` account key. The same tool is the `crawl_screenshot` MCP
+ * tool and `c0mpute tools run crawl.screenshot` on the CLI.
+ */
+export async function c0mputeScreenshot(
+  url: string,
+  key: string,
+  opts: { fetchFn?: typeof fetch; base?: string; timeoutMs?: number } = {},
+): Promise<Fetched | null> {
+  const { fetchFn = fetch, base = 'https://c0mpute.com', timeoutMs = 90_000 } = opts
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs)
+  try {
+    const res = await fetchFn(`${base.replace(/\/$/, '')}/v1/tools/execute`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        tool: 'crawl.screenshot',
+        args: { url, width: 1280, height: 800, format: 'jpeg', quality: 82, wait_ms: 1500 },
+      }),
+      signal: ctrl.signal,
+    })
+    const json = await res.json().catch(() => null)
+    if (!res.ok || !json?.ok || typeof json.result?.image_base64 !== 'string') {
+      const why = json?.error?.message ?? json?.error ?? `HTTP ${res.status}`
+      throw new Error(`c0mpute: ${typeof why === 'string' ? why : JSON.stringify(why)}`)
+    }
+    const mime = typeof json.result.mime === 'string' ? json.result.mime : 'image/jpeg'
+    return { bytes: fromBase64(json.result.image_base64), contentType: mime }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 export function screenshotProviders(env: Record<string, string | undefined>): Array<[string, ScreenshotProvider]> {
   const chain: Array<[string, ScreenshotProvider]> = []
+
+  // c0mpute first: our own network. The rest are fallbacks for when it is
+  // out of free calls/balance or has no screenshot worker online.
+  if (env.C0MPUTE_SCREENSHOT_KEY) {
+    chain.push([
+      'c0mpute',
+      (url, f) => c0mputeScreenshot(url, env.C0MPUTE_SCREENSHOT_KEY!, { fetchFn: f, base: env.C0MPUTE_URL || undefined }),
+    ])
+  }
 
   if (env.SCREENSHOT_API_KEY) {
     chain.push([
@@ -416,9 +469,24 @@ export interface CompletionResult {
   notes: string[]
 }
 
+/**
+ * Self-hosted Supabase signs storage URLs with the URL the client was built
+ * with. Inside the functions container that is the Docker-internal gateway
+ * (`http://api-gw:8000`), which no browser can reach, so every stored link
+ * is rebased onto the public Supabase URL. Non-storage URLs pass through.
+ */
+export function publicStorageUrl(url: string, publicBase: string | null | undefined): string {
+  if (!publicBase) return url
+  const at = url.indexOf('/storage/v1/')
+  if (at < 0) return url
+  return publicBase.replace(/\/+$/, '') + url.slice(at)
+}
+
 export interface CompletionOptions {
   /** How to take a screenshot; the edge function uses the provider chain, the backfill uses Chrome. */
   screenshot: (url: string) => Promise<Screenshot | null>
+  /** Public Supabase URL (SUPABASE_PUBLIC_URL); stored screenshot links use it instead of the client's URL. */
+  publicUrl?: string | null
   fetchFn?: typeof fetch
   /** Pages beyond the homepage for paid tiers. */
   maxNavPages?: number
@@ -442,7 +510,7 @@ async function uploadImage(db: Db, bucket: string, bytes: Uint8Array, contentTyp
  * Always stamps `assets_checked_at`, even when nothing could be found.
  */
 export async function completeListingAssets(db: Db, row: ListingRow, opts: CompletionOptions): Promise<CompletionResult> {
-  const { screenshot, fetchFn = fetch, maxNavPages = 3, log = () => {} } = opts
+  const { screenshot, fetchFn = fetch, maxNavPages = 3, log = () => {}, publicUrl = null } = opts
   const notes: string[] = []
   const result: CompletionResult = {
     id: row.id,
@@ -514,7 +582,7 @@ export async function completeListingAssets(db: Db, row: ListingRow, opts: Compl
         const { data: pub } = db.storage.from('submission-screenshots').getPublicUrl(fileName)
         const { error } = await db.from('submission_screenshots').insert({
           submission_id: row.id,
-          screenshot_url: pub.publicUrl,
+          screenshot_url: publicStorageUrl(pub.publicUrl, publicUrl),
           page_url: page.href,
           page_title: page.text,
           storage_path: fileName,

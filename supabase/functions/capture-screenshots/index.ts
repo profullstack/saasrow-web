@@ -32,9 +32,12 @@ Deno.serve(async (req: Request) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
     )
     const env = {
+      C0MPUTE_SCREENSHOT_KEY: Deno.env.get('C0MPUTE_SCREENSHOT_KEY'),
+      C0MPUTE_URL: Deno.env.get('C0MPUTE_URL'),
       SCREENSHOT_API_KEY: Deno.env.get('SCREENSHOT_API_KEY'),
       GETSCREENSHOT_API_KEY: Deno.env.get('GETSCREENSHOT_API_KEY'),
     }
+    const publicUrl = Deno.env.get('SUPABASE_PUBLIC_URL') ?? null
 
     const { submissionId, tier } = await req.json().catch(() => ({}))
     if (!submissionId) return json({ error: 'Missing required field: submissionId' }, 400)
@@ -67,6 +70,7 @@ Deno.serve(async (req: Request) => {
       {
         screenshot: (url) => captureScreenshot(url, env, { log: (m) => console.log('[screenshot]', m) }),
         maxNavPages: 4,
+        publicUrl,
         log: (m) => console.log('[capture-screenshots]', m),
       },
     )

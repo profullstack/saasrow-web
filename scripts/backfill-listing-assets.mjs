@@ -55,6 +55,8 @@ function findChrome() {
 }
 
 const env = {
+  C0MPUTE_SCREENSHOT_KEY: process.env.C0MPUTE_SCREENSHOT_KEY,
+  C0MPUTE_URL: process.env.C0MPUTE_URL,
   SCREENSHOT_API_KEY: process.env.SCREENSHOT_API_KEY,
   GETSCREENSHOT_API_KEY: process.env.GETSCREENSHOT_API_KEY,
 }
@@ -88,7 +90,12 @@ async function chromeScreenshot(target) {
   }
 }
 
-const screenshot = async (target) => (await chromeScreenshot(target)) ?? captureScreenshot(target, env, { log: (m) => console.warn(`  ${m}`) })
+const chain = (target) => captureScreenshot(target, env, { log: (m) => console.warn(`  ${m}`) })
+// With a c0mpute key the network's crawl.screenshot goes first and local Chrome is the fallback.
+const screenshot = env.C0MPUTE_SCREENSHOT_KEY
+  ? async (target) => (await chain(target)) ?? chromeScreenshot(target)
+  : async (target) => (await chromeScreenshot(target)) ?? chain(target)
+const publicUrl = process.env.SUPABASE_PUBLIC_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL ?? null
 
 let done = 0
 const tally = { logo: 0, image: 0, screenshots: 0, failed: 0 }
@@ -114,7 +121,7 @@ while (done < LIMIT) {
           return
         }
         try {
-          const result = await completeListingAssets(db, row, { screenshot, log: () => {} })
+          const result = await completeListingAssets(db, row, { screenshot, publicUrl, log: () => {} })
           if (result.logo === 'added') tally.logo++
           if (result.image === 'added' || result.image === 'from-screenshot') tally.image++
           tally.screenshots += result.screenshots
