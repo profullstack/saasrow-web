@@ -44,9 +44,12 @@ Deno.serve(async (req: Request) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
     )
     const env = {
+      C0MPUTE_SCREENSHOT_KEY: Deno.env.get('C0MPUTE_SCREENSHOT_KEY'),
+      C0MPUTE_URL: Deno.env.get('C0MPUTE_URL'),
       SCREENSHOT_API_KEY: Deno.env.get('SCREENSHOT_API_KEY'),
       GETSCREENSHOT_API_KEY: Deno.env.get('GETSCREENSHOT_API_KEY'),
     }
+    const publicUrl = Deno.env.get('SUPABASE_PUBLIC_URL') ?? null
     const body = await req.json().catch(() => ({}))
 
     let admin = false
@@ -64,7 +67,7 @@ Deno.serve(async (req: Request) => {
     const screenshot = (url: string) =>
       captureScreenshot(url, env, { log: (m) => console.log('[screenshot]', m) })
     const complete = (row: Parameters<typeof completeListingAssets>[1]) =>
-      completeListingAssets(supabase, row, { screenshot, log: (m) => console.log('[complete-listing]', m) })
+      completeListingAssets(supabase, row, { screenshot, publicUrl, log: (m) => console.log('[complete-listing]', m) })
 
     if (typeof body.submissionId === 'string' && body.submissionId) {
       const { data: row } = await supabase

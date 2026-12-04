@@ -5,7 +5,11 @@ import {
   captureScreenshot,
   completeListingAssets,
   slugify,
+  c0mputeScreenshot,
+  screenshotProviders,
+  publicStorageUrl,
 } from '../../supabase/functions/_shared/listingAssets'
+import { publicStorageUrl as appPublicStorageUrl } from '../../src/lib/publicStorageUrl'
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...new Array(3000).fill(0)])
 const JPG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...new Array(3000).fill(0)])
@@ -177,6 +181,21 @@ describe('completeListingAssets', () => {
     expect(uploads.filter((u) => u.bucket === 'software-images')).toHaveLength(1)
   })
 
+  it('stores the screenshot link on the public Supabase host, not the internal gateway', async () => {
+    const { db, inserts } = fakeDb()
+    db.storage.from = ((bucket: string) => ({
+      upload: async () => ({ error: null }),
+      getPublicUrl: (name: string) => ({ data: { publicUrl: `http://api-gw:8000/storage/v1/object/public/${bucket}/${name}` } }),
+    })) as typeof db.storage.from
+    await completeListingAssets(db, row, {
+      fetchFn,
+      publicUrl: 'https://saasrow-supabase.pwa.pit.world/',
+      screenshot: async () => ({ bytes: JPG, contentType: 'image/jpeg', provider: 'c0mpute' }),
+    })
+    const url = (inserts[0] as { screenshot_url: string }).screenshot_url
+    expect(url).toMatch(/^https:\/\/saasrow-supabase\.pwa\.pit\.world\/storage\/v1\/object\/public\/submission-screenshots\/l1\/\d+-home\.jpg$/)
+  })
+
   it('does nothing but stamp the check when everything exists', async () => {
     const { db, uploads, updates } = fakeDb(2)
     const screenshot = vi.fn()
@@ -268,4 +287,66 @@ describe('slugify', () => {
     expect(slugify('  Pricing & Plans! ')).toBe('pricing-plans')
     expect(slugify('***')).toBe('page')
   })
+})
+
+describe('c0mpute screenshots', () => {
+  const b64 = Buffer.from(JPG).toString('base64')
+
+  it('calls crawl.screenshot on the c0mpute tools API and decodes the image', async () => {
+    const calls: Array<{ url: string; init: RequestInit }> = []
+    const f = (async (url: string, init: RequestInit) => {
+      calls.push({ url, init })
+      return new Response(JSON.stringify({ ok: true, result: { image_base64: b64, mime: 'image/jpeg', status: 200 } }), {
+        headers: { 'content-type': 'application/json' },
+      })
+    }) as unknown as typeof fetch
+    const got = await c0mputeScreenshot('https://acme.example', 'c0k_test', { fetchFn: f })
+    expect(calls[0].url).toBe('https://c0mpute.com/v1/tools/execute')
+    expect((calls[0].init.headers as Record<string, string>).Authorization).toBe('Bearer c0k_test')
+    const body = JSON.parse(String(calls[0].init.body))
+    expect(body).toMatchObject({ tool: 'crawl.screenshot', args: { url: 'https://acme.example', format: 'jpeg' } })
+    expect(got?.contentType).toBe('image/jpeg')
+    expect(Array.from(got!.bytes.slice(0, 3))).toEqual([0xff, 0xd8, 0xff])
+  })
+
+  it('throws with the server message when c0mpute refuses (402, no worker)', async () => {
+    const f = (async () =>
+      new Response(JSON.stringify({ ok: false, error: 'free calls used and no balance' }), { status: 402 })) as unknown as typeof fetch
+    await expect(c0mputeScreenshot('https://acme.example', 'c0k_test', { fetchFn: f })).rejects.toThrow(/no balance/)
+  })
+
+  it('puts c0mpute first in the chain when the key is set, and falls back to the others', async () => {
+    expect(screenshotProviders({ C0MPUTE_SCREENSHOT_KEY: 'c0k_x', GETSCREENSHOT_API_KEY: 'g' }).map(([n]) => n)).toEqual([
+      'c0mpute',
+      'rasterwise',
+      'microlink',
+      'thum.io',
+    ])
+    expect(screenshotProviders({}).map(([n]) => n)[0]).toBe('microlink')
+
+    const f = (async (url: string) => {
+      if (url.includes('c0mpute.com')) return new Response(JSON.stringify({ ok: false, error: 'busy' }), { status: 503 })
+      if (url.includes('microlink')) return new Response(JSON.stringify({ data: { screenshot: { url: 'https://img/x.png' } } }))
+      if (url === 'https://img/x.png') return new Response(PNG, { headers: { 'content-type': 'image/png' } })
+      return new Response('', { status: 404 })
+    }) as unknown as typeof fetch
+    const shot = await captureScreenshot('https://acme.example', { C0MPUTE_SCREENSHOT_KEY: 'c0k_x' }, { fetchFn: f })
+    expect(shot?.provider).toBe('microlink')
+  })
+})
+
+describe('publicStorageUrl', () => {
+  const internal = 'http://api-gw:8000/storage/v1/object/public/submission-screenshots/a/1-home.png'
+  for (const [name, fn] of [['edge', publicStorageUrl], ['app', appPublicStorageUrl]] as const) {
+    it(`${name}: rebases storage URLs and leaves others alone`, () => {
+      expect(fn(internal, 'https://saasrow-supabase.pwa.pit.world')).toBe(
+        'https://saasrow-supabase.pwa.pit.world/storage/v1/object/public/submission-screenshots/a/1-home.png',
+      )
+      expect(fn('https://supabase.saasrow.com/storage/v1/object/public/x/y.png', 'https://s.example/')).toBe(
+        'https://s.example/storage/v1/object/public/x/y.png',
+      )
+      expect(fn('https://example.com/a.png', 'https://s.example')).toBe('https://example.com/a.png')
+      expect(fn(internal, null)).toBe(internal)
+    })
+  }
 })
