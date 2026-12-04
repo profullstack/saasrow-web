@@ -5,7 +5,6 @@
 import { mkdir, readFile, writeFile, chmod } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
-import { createClient } from '@supabase/supabase-js'
 
 const args = process.argv.slice(2)
 const apply = args.includes('--apply')
@@ -16,26 +15,32 @@ const key = process.env.SUPABASE_SERVICE_ROLE_KEY
 if (!url || !key) throw new Error('Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY')
 if (apply && !backupDir) throw new Error('--apply requires --backup-dir')
 
-const supabase = createClient(url, key, { auth: { persistSession: false } })
+const base = url.replace(/\/$/, '')
+const auth = { apikey: key, authorization: `Bearer ${key}` }
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex')
 
-async function allRows(query) {
+async function allRows(table, params) {
   const rows = []
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await query.range(from, from + 999)
-    if (error) throw error
-    rows.push(...(data ?? []))
-    if (!data || data.length < 1000) return rows
+    const query = new URLSearchParams({ ...params, limit: '1000' })
+    const response = await fetch(`${base}/rest/v1/${table}?${query}`, {
+      headers: { ...auth, range: `${from}-${from + 999}` },
+    })
+    if (!response.ok) throw new Error(`${table} read failed: HTTP ${response.status}`)
+    const data = await response.json()
+    rows.push(...data)
+    if (data.length < 1000) return rows
   }
 }
 
-const adults = await allRows(supabase.from('software_submissions').select('id').eq('status', 'adult'))
+const adults = await allRows('software_submissions', { select: 'id', status: 'eq.adult' })
 const adultIds = adults.map((row) => row.id)
 const rows = adultIds.length
-  ? await allRows(supabase.from('submission_screenshots')
-      .select('id, submission_id, screenshot_url, page_url, page_title, storage_path')
-      .in('submission_id', adultIds)
-      .neq('screenshot_url', ''))
+  ? await allRows('submission_screenshots', {
+      select: 'id,submission_id,screenshot_url,page_url,page_title,storage_path',
+      submission_id: `in.(${adultIds.join(',')})`,
+      screenshot_url: 'neq.',
+    })
   : []
 
 console.log(`legacy adult screenshots: ${rows.length}`)
@@ -47,13 +52,15 @@ if (!apply) {
 await mkdir(backupDir, { recursive: true, mode: 0o700 })
 await chmod(backupDir, 0o700)
 const staged = []
+const storageUrl = (bucket, keyPath) => `${base}/storage/v1/object/${bucket}/${keyPath.split('/').map(encodeURIComponent).join('/')}`
 for (const row of rows) {
   if (!row.storage_path) throw new Error(`Screenshot ${row.id} has no storage path`)
-  const { data, error } = await supabase.storage.from('submission-screenshots').download(row.storage_path)
-  if (error || !data) throw new Error(`Could not back up screenshot ${row.id}: ${error?.message ?? 'empty object'}`)
-  const bytes = Buffer.from(await data.arrayBuffer())
+  const response = await fetch(storageUrl('submission-screenshots', row.storage_path), { headers: auth })
+  if (!response.ok) throw new Error(`Could not back up screenshot ${row.id}: HTTP ${response.status}`)
+  const contentType = response.headers.get('content-type') || 'image/png'
+  const bytes = Buffer.from(await response.arrayBuffer())
   const hash = digest(bytes)
-  const ext = data.type === 'image/jpeg' ? 'jpg' : data.type === 'image/webp' ? 'webp' : 'png'
+  const ext = contentType === 'image/jpeg' ? 'jpg' : contentType === 'image/webp' ? 'webp' : 'png'
   const file = `${row.submission_id}-${row.id}.${ext}`
   const output = path.join(backupDir, file)
   try {
@@ -63,7 +70,7 @@ for (const row of rows) {
     const previous = await readFile(output)
     if (digest(previous) !== hash) throw new Error(`Existing backup differs for screenshot ${row.id}`)
   }
-  staged.push({ row, file, hash, contentType: data.type || 'image/png', size: bytes.length })
+  staged.push({ row, file, hash, contentType, size: bytes.length })
 }
 
 const manifest = {
@@ -96,25 +103,24 @@ let moved = 0
 for (const item of staged) {
   const { row, hash, contentType } = item
   const bytes = await readFile(path.join(backupDir, item.file))
-  const { error: uploadError } = await supabase.storage
-    .from('adult-submission-screenshots')
-    .upload(row.storage_path, bytes, { contentType, upsert: true })
-  if (uploadError) throw new Error(`Private upload failed for screenshot ${row.id}: ${uploadError.message}`)
-  const { data: privateCopy, error: verifyError } = await supabase.storage
-    .from('adult-submission-screenshots')
-    .download(row.storage_path)
-  if (verifyError || !privateCopy || digest(Buffer.from(await privateCopy.arrayBuffer())) !== hash) {
+  const upload = await fetch(storageUrl('adult-submission-screenshots', row.storage_path), {
+    method: 'POST',
+    headers: { ...auth, 'content-type': contentType, 'x-upsert': 'true' },
+    body: bytes,
+  })
+  if (!upload.ok) throw new Error(`Private upload failed for screenshot ${row.id}: HTTP ${upload.status}`)
+  const privateCopy = await fetch(storageUrl('adult-submission-screenshots', row.storage_path), { headers: auth })
+  if (!privateCopy.ok || digest(Buffer.from(await privateCopy.arrayBuffer())) !== hash) {
     throw new Error(`Private copy verification failed for screenshot ${row.id}`)
   }
-  const { error: removeError } = await supabase.storage
-    .from('submission-screenshots')
-    .remove([row.storage_path])
-  if (removeError) throw new Error(`Public object removal failed for screenshot ${row.id}: ${removeError.message}`)
-  const { error: updateError } = await supabase
-    .from('submission_screenshots')
-    .update({ screenshot_url: '' })
-    .eq('id', row.id)
-  if (updateError) throw new Error(`Screenshot row update failed for ${row.id}: ${updateError.message}`)
+  const remove = await fetch(storageUrl('submission-screenshots', row.storage_path), { method: 'DELETE', headers: auth })
+  if (!remove.ok) throw new Error(`Public object removal failed for screenshot ${row.id}: HTTP ${remove.status}`)
+  const update = await fetch(`${base}/rest/v1/submission_screenshots?id=eq.${encodeURIComponent(row.id)}`, {
+    method: 'PATCH',
+    headers: { ...auth, 'content-type': 'application/json', prefer: 'return=minimal' },
+    body: JSON.stringify({ screenshot_url: '' }),
+  })
+  if (!update.ok) throw new Error(`Screenshot row update failed for ${row.id}: HTTP ${update.status}`)
   moved += 1
 }
 
