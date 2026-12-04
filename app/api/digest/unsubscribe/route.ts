@@ -17,10 +17,10 @@ export async function POST(req: Request) {
 }
 
 export async function GET(req: Request) {
-  const url = new URL(req.url)
-  const t = url.searchParams.get('t') ?? ''
-  const to = new URL('/digest', url)
-  if (isDigestToken(t)) to.searchParams.set('t', t)
-  to.searchParams.set('unsubscribe', '1')
-  return Response.redirect(to, 303)
+  // Relative Location: behind the proxy req.url is the container origin (0.0.0.0:3000).
+  const t = new URL(req.url).searchParams.get('t') ?? ''
+  const qs = new URLSearchParams()
+  if (isDigestToken(t)) qs.set('t', t)
+  qs.set('unsubscribe', '1')
+  return new Response(null, { status: 303, headers: { Location: `/digest?${qs}` } })
 }
