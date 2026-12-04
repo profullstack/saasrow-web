@@ -38,6 +38,7 @@
       "devDependencies": {
         "@profullstack/autoblog": "^0.4.0",
         "@profullstack/cross-promo": "^0.1.0",
+        "@profullstack/weekly-digest": "^0.1.0",
         "@testing-library/jest-dom": "^7.0.1",
         "@testing-library/react": "^16.3.3",
         "@testing-library/user-event": "^14.6.8",
@@ -274,6 +275,8 @@
     "@profullstack/throttle": ["@profullstack/throttle@0.5.1", "", { "dependencies": { "@profullstack/x402-gateway": "^0.6.0 || ^0.7.0 || ^0.8.0 || ^0.9.0 || ^0.10.0 || ^0.11.0 || ^0.12.0 || ^0.13.0 || ^0.14.0 || ^0.15.0 || ^0.16.0 || ^0.17.0 || ^0.18.0" } }, "sha512-/NNyN+ISI+7WeCD5nZbQL4bd/+TegUOOmDtkxljaiMsBKKIIXVofRX8O49dYm/YXpHBc/BYfr5R6jAS6zynqXQ=="],
 
     "@profullstack/webhooks": ["@profullstack/webhooks@0.2.1", "", {}, "sha512-QHeSkpu4O44oJ620qhQqxqFlD3u/OhupmXRnBHw4MGKuDTa0R+Y/727nnF7psSHxxSfnbWfNuVl15z3IXuaZiw=="],
+
+    "@profullstack/weekly-digest": ["@profullstack/weekly-digest@0.1.0", "", {}, "sha512-ICoS7m9TC1V22EhxqY9YzsuBAU+1VzHVtokSOSHrS/39+qLSv96HInl0eKtB7cccCPgp947YRu/v0KrN7GQeMQ=="],
 
     "@profullstack/x402-gateway": ["@profullstack/x402-gateway@0.18.5", "", { "dependencies": { "@profullstack/keys": "^0.1.0" } }, "sha512-rEBeJg68/KcsU/AS03/rahoA8n3T3epL6nRMAmw4VMNIBPK5IqJAaVwKvpZWdc7q1QTMXTyGm1GePfe8lg41jQ=="],
 
