@@ -1,11 +1,19 @@
 import { describe, it, expect } from 'vitest'
-import { buildDigestMessage, logoUrl, ownedEntry, rankTop, upgradeNote } from '../../supabase/functions/_shared/weeklyDigest'
+import { buildDigestMessage, logoUrl, ownedEntry, rankTop, resolveIssueTop, upgradeNote } from '../../supabase/functions/_shared/weeklyDigest'
 import { maskEmail, isDigestToken } from '../../src/lib/digestPrefs'
 
 const SITE = 'https://saasrow.example'
 const TOKEN = 'a'.repeat(48)
 
 describe('weekly digest', () => {
+  it('keeps frozen rankings and refreshes an empty issue when signals arrive later', () => {
+    const first = rankTop([{ id: '1', title: 'First', url: 'https://a.io', views: 10 }])
+    const later = rankTop([{ id: '2', title: 'Later', url: 'https://b.io', views: 20 }])
+    expect(resolveIssueTop(first, later)).toEqual(first)
+    expect(resolveIssueTop([], later)).toEqual(later)
+    expect(resolveIssueTop([], [])).toEqual([])
+  })
+
   it('ranks the week by real signals and drops quiet listings', () => {
     const top = rankTop([
       { id: '1', title: 'Busy', url: 'https://a.io', views: '300', clicks: 2 },
