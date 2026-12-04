@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Fill missing logos, images and screenshots for every approved listing,
+// Fill missing assets for approved listings and private screenshots for adult listings,
 // using a local headless Chrome for screenshots (falling back to the same
 // provider chain the edge function uses when a page will not load).
 //
@@ -15,7 +15,7 @@ import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { createClient } from '@supabase/supabase-js'
 import puppeteer from 'puppeteer'
-import { captureScreenshot, completeListingAssets } from '../supabase/functions/_shared/listingAssets.ts'
+import { captureScreenshot, completeListingAssets, screenshotProviders } from '../supabase/functions/_shared/listingAssets.ts'
 
 const args = process.argv.slice(2)
 const flag = (name, fallback) => {
@@ -25,6 +25,9 @@ const flag = (name, fallback) => {
 const LIMIT = Number.parseInt(flag('limit', '100000'), 10)
 const CONCURRENCY = Number.parseInt(flag('concurrency', '3'), 10)
 const DRY_RUN = args.includes('--dry-run')
+const ADULT_ONLY = args.includes('--adult-only')
+const C0MPUTE_ONLY = args.includes('--c0mpute-only')
+const SUBMISSION_ID = flag('submission-id', null)
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -90,30 +93,55 @@ async function chromeScreenshot(target) {
   }
 }
 
-const chain = (target) => captureScreenshot(target, env, { log: (m) => console.warn(`  ${m}`) })
+const chain = (target, options = {}) => captureScreenshot(target, env, { adult: options.adult === true, log: (m) => console.warn(`  ${m}`) })
+const c0mputeOnly = (target, options = {}) => captureScreenshot(target, env, {
+  adult: options.adult === true,
+  providers: screenshotProviders(env).filter(([name]) => name === 'c0mpute'),
+  log: (m) => console.warn(`  ${m}`),
+})
 // With a c0mpute key the network's crawl.screenshot goes first and local Chrome is the fallback.
-const screenshot = env.C0MPUTE_SCREENSHOT_KEY
-  ? async (target) => (await chain(target)) ?? chromeScreenshot(target)
-  : async (target) => (await chromeScreenshot(target)) ?? chain(target)
+const screenshot = async (target, options = {}) => {
+  if (options.adult) return c0mputeOnly(target, options)
+  if (C0MPUTE_ONLY) return c0mputeOnly(target, options)
+  return env.C0MPUTE_SCREENSHOT_KEY
+    ? (await chain(target, options)) ?? chromeScreenshot(target)
+    : (await chromeScreenshot(target)) ?? chain(target, options)
+}
 const publicUrl = process.env.SUPABASE_PUBLIC_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL ?? null
 
 let done = 0
 const tally = { logo: 0, image: 0, screenshots: 0, failed: 0 }
 const seen = new Set()
+let targetLoaded = false
 
 while (done < LIMIT) {
-  const { data: rows, error } = await db.rpc('listings_needing_assets', { max_rows: Math.min(CONCURRENCY * 4, LIMIT - done) })
+  let rows
+  let error
+  if (SUBMISSION_ID) {
+    if (targetLoaded) break
+    targetLoaded = true
+    const result = await db.from('software_submissions').select('*').eq('id', SUBMISSION_ID).maybeSingle()
+    rows = result.data ? [{ ...result.data, pricing_screenshot_checked_at: null }] : []
+    error = result.error
+  } else {
+    const result = await db.rpc('listings_needing_assets', {
+      max_rows: ADULT_ONLY ? 1000 : Math.min(CONCURRENCY * 4, LIMIT - done),
+    })
+    rows = result.data
+    error = result.error
+  }
   if (error) {
-    console.error('listings_needing_assets failed:', error.message)
+    console.error(SUBMISSION_ID ? 'target listing lookup failed:' : 'listings_needing_assets failed:', error.message)
     process.exitCode = 1
     break
   }
-  const fresh = (rows ?? []).filter((r) => !seen.has(r.id))
+  const fresh = (rows ?? []).filter((r) => !seen.has(r.id) && (!ADULT_ONLY || r.status === 'adult'))
   if (fresh.length === 0) break
-  for (const r of fresh) seen.add(r.id)
+  const selected = fresh.slice(0, LIMIT - done)
+  for (const r of selected) seen.add(r.id)
 
-  for (let i = 0; i < fresh.length; i += CONCURRENCY) {
-    const chunk = fresh.slice(i, i + CONCURRENCY)
+  for (let i = 0; i < selected.length; i += CONCURRENCY) {
+    const chunk = selected.slice(i, i + CONCURRENCY)
     await Promise.all(
       chunk.map(async (row) => {
         if (DRY_RUN) {

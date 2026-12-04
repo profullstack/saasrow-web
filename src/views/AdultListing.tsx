@@ -7,6 +7,7 @@ import { Footer } from '../components/Footer'
 import { memberFetch, useMember } from '@/lib/member'
 import { ADULT_LABEL, ADULT_NOTICE, ADULT_PATH } from '@/lib/adultShared'
 import { AdultSignIn, type AdultListing as Listing } from './AdultCategory'
+import { ScreenshotGallery } from '@/components/ScreenshotGallery'
 
 /**
  * One Adult (18+) listing. The server renders this shell for any adult id
@@ -51,6 +52,7 @@ export default function AdultListing({ id }: { id: string }) {
           ) : !listing ? (
             <p className="text-white/60 font-ubuntu">Loading…</p>
           ) : (
+            <>
             <article className="bg-[#3a3a3a] rounded-2xl p-8">
               <p className="text-white/50 font-ubuntu text-sm mb-3">{ADULT_NOTICE}</p>
               <h1 className="text-white text-4xl font-bold font-ubuntu mb-4 break-words">{listing.name}</h1>
@@ -75,6 +77,10 @@ export default function AdultListing({ id }: { id: string }) {
                 Visit {new URL(listing.website).host}
               </a>
             </article>
+            <div className="mt-6">
+              <ScreenshotGallery submissionId={listing.id} />
+            </div>
+            </>
           )}
         </main>
 

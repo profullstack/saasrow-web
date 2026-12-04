@@ -42,6 +42,13 @@ describe('extractAssetUrls', () => {
     ])
   })
 
+  it('keeps a pricing page ahead of other links when a free listing has a small page cap', () => {
+    const html = '<nav><a href="/about">About</a><a href="/docs">Docs</a><a href="/pricing">Pricing</a></nav>'
+    expect(extractAssetUrls(html, 'https://acme.example/', 1).navLinks).toEqual([
+      { text: 'Pricing', href: 'https://acme.example/pricing' },
+    ])
+  })
+
   it('falls back to /favicon.ico and no og:image', () => {
     const a = extractAssetUrls('<html><body>hi</body></html>', 'https://plain.example/app')
     expect(a.favicon).toBe('https://plain.example/favicon.ico')
@@ -86,6 +93,21 @@ describe('captureScreenshot', () => {
     expect(shot).toBeNull()
   })
 
+  it('sends adult pages only through c0mpute and marks the request adult', async () => {
+    const other = vi.fn(async () => ({ bytes: JPG, contentType: 'image/jpeg' }))
+    const c0mpute = vi.fn(async (_url: string, _fetch: typeof fetch, options?: { adult: boolean }) => {
+      expect(options?.adult).toBe(true)
+      return { bytes: JPG, contentType: 'image/jpeg' }
+    })
+    const shot = await captureScreenshot('https://adult.example/', {}, {
+      adult: true,
+      providers: [['c0mpute', c0mpute], ['other', other]],
+    })
+    expect(shot?.provider).toBe('c0mpute')
+    expect(c0mpute).toHaveBeenCalledOnce()
+    expect(other).not.toHaveBeenCalled()
+  })
+
   it('puts keyed providers first and keyless ones last', async () => {
     const { screenshotProviders } = await import('../../supabase/functions/_shared/listingAssets')
     expect(screenshotProviders({}).map(([n]) => n)).toEqual(['microlink', 'thum.io'])
@@ -99,7 +121,7 @@ describe('captureScreenshot', () => {
 })
 
 describe('completeListingAssets', () => {
-  function fakeDb(existingShots = 0) {
+  function fakeDb(existingShots = 0, existingPages: string[] = []) {
     const uploads: Array<{ bucket: string; name: string; contentType: string }> = []
     const inserts: unknown[] = []
     const updates: Record<string, unknown>[] = []
@@ -116,7 +138,7 @@ describe('completeListingAssets', () => {
       from: (table: string) => {
         if (table === 'submission_screenshots') {
           return {
-            select: () => ({ eq: async () => ({ count: existingShots }) }),
+            select: () => ({ eq: async () => ({ count: existingShots, data: existingPages.map((page_url) => ({ page_url })) }) }),
             insert: async (row: unknown) => {
               inserts.push(row)
               return { error: null }
@@ -148,7 +170,7 @@ describe('completeListingAssets', () => {
     return new Response('nope', { status: 404 })
   }) as unknown as typeof fetch
 
-  const row = { id: 'l1', url: 'https://acme.example', title: 'Acme', tier: 'free', logo: null, image: null }
+  const row = { id: 'l1', url: 'https://acme.example', title: 'Acme', tier: 'free', logo: null, image: null, status: 'approved' }
 
   it('adds logo, og:image and a homepage screenshot for a free listing', async () => {
     const { db, uploads, inserts, updates } = fakeDb()
@@ -161,6 +183,37 @@ describe('completeListingAssets', () => {
     expect(inserts).toHaveLength(1)
     expect(updates[0]).toMatchObject({ logo: expect.stringMatching(/\.png$/), image: expect.stringMatching(/\.jpg$/) })
     expect(updates[0].assets_checked_at).toBeTruthy()
+  })
+
+  it('adds a linked pricing-page screenshot when a free listing already has its homepage', async () => {
+    const { db, inserts } = fakeDb(1, ['https://acme.example'])
+    const pricingHtml = (async (input: string | URL | Request) =>
+      String(input) === 'https://acme.example'
+        ? new Response('<nav><a href="/pricing">Pricing</a></nav>', { headers: { 'content-type': 'text/html' } })
+        : new Response('', { status: 404 })) as unknown as typeof fetch
+    const screenshot = vi.fn(async () => ({ bytes: JPG, contentType: 'image/jpeg', provider: 'c0mpute' }))
+    const result = await completeListingAssets(db, {
+      ...row,
+      logo: 'logo.png',
+      image: 'image.jpg',
+      pricing_screenshot_checked_at: null,
+    }, { fetchFn: pricingHtml, screenshot })
+    expect(result.screenshots).toBe(1)
+    expect(screenshot).toHaveBeenCalledWith('https://acme.example/pricing', { adult: false })
+    expect(inserts).toHaveLength(1)
+    expect(inserts[0]).toMatchObject({ page_url: 'https://acme.example/pricing', page_title: 'Pricing' })
+  })
+
+  it('stores adult screenshots privately and never publishes adult site images', async () => {
+    const { db, uploads, inserts } = fakeDb()
+    const screenshot = vi.fn(async (_url: string, options: { adult: boolean }) => {
+      expect(options.adult).toBe(true)
+      return { bytes: JPG, contentType: 'image/jpeg', provider: 'c0mpute' }
+    })
+    const result = await completeListingAssets(db, { ...row, status: 'adult' }, { fetchFn, screenshot })
+    expect(result.screenshots).toBe(1)
+    expect(uploads.map((u) => u.bucket)).toEqual(['adult-submission-screenshots'])
+    expect(inserts[0]).toMatchObject({ screenshot_url: '', page_url: 'https://acme.example' })
   })
 
   it('uses the homepage screenshot as the image when there is no og:image', async () => {
@@ -197,9 +250,9 @@ describe('completeListingAssets', () => {
   })
 
   it('does nothing but stamp the check when everything exists', async () => {
-    const { db, uploads, updates } = fakeDb(2)
+    const { db, uploads, updates } = fakeDb(2, ['https://acme.example'])
     const screenshot = vi.fn()
-    const result = await completeListingAssets(db, { ...row, logo: 'x.png', image: 'y.png' }, { fetchFn, screenshot })
+    const result = await completeListingAssets(db, { ...row, logo: 'x.png', image: 'y.png', pricing_screenshot_checked_at: new Date().toISOString() }, { fetchFn, screenshot })
     expect(result.notes).toEqual(['nothing missing'])
     expect(uploads).toHaveLength(0)
     expect(screenshot).not.toHaveBeenCalled()
@@ -300,11 +353,11 @@ describe('c0mpute screenshots', () => {
         headers: { 'content-type': 'application/json' },
       })
     }) as unknown as typeof fetch
-    const got = await c0mputeScreenshot('https://acme.example', 'c0k_test', { fetchFn: f })
+    const got = await c0mputeScreenshot('https://acme.example', 'c0k_test', { fetchFn: f, adult: true })
     expect(calls[0].url).toBe('https://c0mpute.com/v1/tools/execute')
     expect((calls[0].init.headers as Record<string, string>).Authorization).toBe('Bearer c0k_test')
     const body = JSON.parse(String(calls[0].init.body))
-    expect(body).toMatchObject({ tool: 'crawl.screenshot', args: { url: 'https://acme.example', format: 'jpeg' } })
+    expect(body).toMatchObject({ tool: 'crawl.screenshot', args: { url: 'https://acme.example', format: 'jpeg', adult: true } })
     expect(got?.contentType).toBe('image/jpeg')
     expect(Array.from(got!.bytes.slice(0, 3))).toEqual([0xff, 0xd8, 0xff])
   })

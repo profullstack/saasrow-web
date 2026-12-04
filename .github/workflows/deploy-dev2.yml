@@ -50,6 +50,15 @@ jobs:
           ssh -o BatchMode=yes "$DEV2_USER@$DEV2_HOST" \
             /home/anthony/www/saasrow.com/deploy-app.sh "$SHA"
 
+      - name: Deploy self-hosted listing asset functions
+        env:
+          DEV2_USER: ${{ secrets.DEV2_USER }}
+          DEV2_HOST: ${{ secrets.DEV2_HOST }}
+          SHA: ${{ steps.rev.outputs.sha }}
+        run: |
+          ssh -o BatchMode=yes "$DEV2_USER@$DEV2_HOST" \
+            /home/anthony/www/saasrow.com/app/scripts/deploy-selfhosted-edge-functions.sh "$SHA"
+
       - name: Verify the site answers
         run: |
           for i in $(seq 1 10); do

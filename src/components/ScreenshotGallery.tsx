@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { memberHeaders } from '@/lib/member'
 
 interface Screenshot {
   id: string
@@ -25,7 +26,10 @@ export function ScreenshotGallery({ submissionId }: ScreenshotGalleryProps) {
 
   const fetchScreenshots = async () => {
     try {
-      const res = await fetch(`/api/screenshots?submissionId=${encodeURIComponent(submissionId)}`)
+      const res = await fetch(`/api/screenshots?submissionId=${encodeURIComponent(submissionId)}`, {
+        headers: memberHeaders(),
+        credentials: 'same-origin',
+      })
       const json = await res.json()
       const data = json.data as Screenshot[] | undefined
 

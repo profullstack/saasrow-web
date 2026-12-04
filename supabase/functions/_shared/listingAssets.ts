@@ -5,15 +5,25 @@
 //
 // Screenshots come from a provider chain. c0mpute's own `crawl.screenshot`
 // (a worker's headless Chromium, C0MPUTE_SCREENSHOT_KEY = a c0k_ key) goes
-// first; paid providers follow when their key is present, then two keyless
-// public services, so a listing is never left without an image just because
-// one source is down or out of calls.
+// first. Adult pages are sent only through c0mpute to operators who opted in;
+// they never fall through to another screenshot provider.
 
 export interface ExtractedAssets {
   favicon: string | null
   ogImage: string | null
   /** Same-origin navigation links, homepage excluded, at most `maxNav`. */
   navLinks: Array<{ text: string; href: string }>
+}
+
+function isPricingPage(page: { text: string; href: string }): boolean {
+  const label = page.text.toLowerCase()
+  let path = ''
+  try {
+    path = new URL(page.href).pathname.toLowerCase()
+  } catch {
+    // The URL has already been validated; an unparseable one is not pricing.
+  }
+  return /(^|[^a-z])(pricing|prices?|plans?|billing|subscriptions?|cost)([^a-z]|$)/.test(`${label} ${path}`)
 }
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36 SaaSRowBot/1.0 (+https://www.saasrow.com)'
@@ -106,12 +116,16 @@ export function extractAssetUrls(html: string, pageUrl: string, maxNav = 4): Ext
       if (!text || text.length > 40) continue
       seen.add(clean)
       navLinks.push({ text, href: url })
-      if (navLinks.length >= maxNav) break
+      if (navLinks.length >= 100) break
     }
-    if (navLinks.length >= maxNav) break
+    if (navLinks.length >= 100) break
   }
 
-  return { favicon, ogImage, navLinks }
+  // Capture a pricing page even on free listings. Keep its original nav order
+  // for the remaining pages, and keep the total within the requested cap.
+  const pricing = navLinks.filter(isPricingPage)
+  const other = navLinks.filter((page) => !isPricingPage(page))
+  return { favicon, ogImage, navLinks: [...pricing, ...other].slice(0, maxNav) }
 }
 
 export interface Fetched {
@@ -298,7 +312,11 @@ export interface Screenshot extends Fetched {
   provider: string
 }
 
-export type ScreenshotProvider = (url: string, fetchFn: typeof fetch) => Promise<Fetched | null>
+export interface ScreenshotRequestOptions {
+  adult: boolean
+}
+
+export type ScreenshotProvider = (url: string, fetchFn: typeof fetch, options?: ScreenshotRequestOptions) => Promise<Fetched | null>
 
 /** Base64 to bytes without Buffer, so this runs in Deno and Node alike. */
 function fromBase64(b64: string): Uint8Array {
@@ -317,9 +335,9 @@ function fromBase64(b64: string): Uint8Array {
 export async function c0mputeScreenshot(
   url: string,
   key: string,
-  opts: { fetchFn?: typeof fetch; base?: string; timeoutMs?: number } = {},
+  opts: { fetchFn?: typeof fetch; base?: string; timeoutMs?: number; adult?: boolean } = {},
 ): Promise<Fetched | null> {
-  const { fetchFn = fetch, base = 'https://c0mpute.com', timeoutMs = 90_000 } = opts
+  const { fetchFn = fetch, base = 'https://c0mpute.com', timeoutMs = 90_000, adult = false } = opts
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), timeoutMs)
   try {
@@ -328,7 +346,7 @@ export async function c0mputeScreenshot(
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         tool: 'crawl.screenshot',
-        args: { url, width: 1280, height: 800, format: 'jpeg', quality: 82, wait_ms: 1500 },
+        args: { url, width: 1280, height: 800, format: 'jpeg', quality: 82, wait_ms: 1500, ...(adult ? { adult: true } : {}) },
       }),
       signal: ctrl.signal,
     })
@@ -352,7 +370,7 @@ export function screenshotProviders(env: Record<string, string | undefined>): Ar
   if (env.C0MPUTE_SCREENSHOT_KEY) {
     chain.push([
       'c0mpute',
-      (url, f) => c0mputeScreenshot(url, env.C0MPUTE_SCREENSHOT_KEY!, { fetchFn: f, base: env.C0MPUTE_URL || undefined }),
+      (url, f, options) => c0mputeScreenshot(url, env.C0MPUTE_SCREENSHOT_KEY!, { fetchFn: f, base: env.C0MPUTE_URL || undefined, adult: options?.adult }),
     ])
   }
 
@@ -425,12 +443,13 @@ export function screenshotProviders(env: Record<string, string | undefined>): Ar
 export async function captureScreenshot(
   url: string,
   env: Record<string, string | undefined>,
-  opts: { fetchFn?: typeof fetch; providers?: Array<[string, ScreenshotProvider]>; log?: (m: string) => void } = {},
+  opts: { fetchFn?: typeof fetch; providers?: Array<[string, ScreenshotProvider]>; adult?: boolean; log?: (m: string) => void } = {},
 ): Promise<Screenshot | null> {
-  const { fetchFn = fetch, providers = screenshotProviders(env), log = () => {} } = opts
-  for (const [name, provider] of providers) {
+  const { fetchFn = fetch, providers = screenshotProviders(env), adult = false, log = () => {} } = opts
+  const chain = adult ? providers.filter(([name]) => name === 'c0mpute') : providers
+  for (const [name, provider] of chain) {
     try {
-      const got = await provider(url, fetchFn)
+      const got = await provider(url, fetchFn, { adult })
       const kind = got ? imageKind(got.bytes, got.contentType) : null
       if (got && kind && kind !== 'svg' && kind !== 'ico' && got.bytes.length > 2_000) {
         return { ...got, contentType: IMAGE_CONTENT_TYPES[kind], provider: name }
@@ -457,6 +476,8 @@ export interface ListingRow {
   tier: string | null
   logo: string | null
   image: string | null
+  status?: string | null
+  pricing_screenshot_checked_at?: string | null
 }
 
 export interface CompletionResult {
@@ -483,8 +504,8 @@ export function publicStorageUrl(url: string, publicBase: string | null | undefi
 }
 
 export interface CompletionOptions {
-  /** How to take a screenshot; the edge function uses the provider chain, the backfill uses Chrome. */
-  screenshot: (url: string) => Promise<Screenshot | null>
+  /** How to take a screenshot. Adult pages carry an explicit opt-in flag. */
+  screenshot: (url: string, options: ScreenshotRequestOptions) => Promise<Screenshot | null>
   /** Public Supabase URL (SUPABASE_PUBLIC_URL); stored screenshot links use it instead of the client's URL. */
   publicUrl?: string | null
   fetchFn?: typeof fetch
@@ -503,10 +524,9 @@ async function uploadImage(db: Db, bucket: string, bytes: Uint8Array, contentTyp
 }
 
 /**
- * Fill whatever is missing on a listing: favicon → logo, og:image → image,
- * and a screenshot gallery (homepage for everyone, top nav pages as well
- * for featured/premium). If there is no og:image the homepage screenshot
- * becomes the image, so every approved listing ends up with a picture.
+ * Fill whatever is missing on a listing. Public listings get a logo, image
+ * and screenshot gallery; adult listings get private screenshots only. A
+ * pricing page is captured for free listings when one appears in navigation.
  * Always stamps `assets_checked_at`, even when nothing could be found.
  */
 export async function completeListingAssets(db: Db, row: ListingRow, opts: CompletionOptions): Promise<CompletionResult> {
@@ -522,18 +542,20 @@ export async function completeListingAssets(db: Db, row: ListingRow, opts: Compl
     notes,
   }
   const paid = row.tier === 'featured' || row.tier === 'premium'
+  const adult = row.status === 'adult'
   const updates: Record<string, unknown> = {}
 
-  const { count } = await db
+  const { data: existingRows } = await db
     .from('submission_screenshots')
-    .select('id', { count: 'exact', head: true })
+    .select('page_url')
     .eq('submission_id', row.id)
-  const existingShots = count ?? 0
-  const needLogo = !row.logo
-  const needImage = !row.image
-  const needShots = existingShots === 0
+  const existingUrls = new Set<string>((existingRows ?? []).map((r: { page_url: string }) => r.page_url))
+  const needLogo = !adult && !row.logo
+  const needImage = !adult && !row.image
+  const checkedAt = row.pricing_screenshot_checked_at ? Date.parse(row.pricing_screenshot_checked_at) : 0
+  const needPricingCheck = !adult && (!checkedAt || Date.now() - checkedAt >= 14 * 24 * 60 * 60 * 1000)
 
-  if (needLogo || needImage || needShots) {
+  if (needLogo || needImage || !existingUrls.has(row.url) || needPricingCheck) {
     const html = await fetchHtml(row.url, fetchFn)
     if (!html) notes.push('page did not return HTML')
     const assets = html
@@ -563,26 +585,28 @@ export async function completeListingAssets(db: Db, row: ListingRow, opts: Compl
       } else notes.push(`no usable og:image at ${assets.ogImage}`)
     }
 
-    if (needShots) {
-      const pages = [{ text: 'Home', href: row.url }, ...(paid ? assets.navLinks : [])]
+    const shouldCapturePages = !existingUrls.has(row.url) || needPricingCheck
+    if (shouldCapturePages) {
+      const extraPages = adult ? [] : paid ? assets.navLinks : assets.navLinks.filter(isPricingPage).slice(0, 1)
+      const pages = [{ text: 'Home', href: row.url }, ...extraPages].filter((page) => !existingUrls.has(page.href))
       let homepage: Screenshot | null = null
       for (const page of pages) {
-        const shot = await screenshot(page.href)
+        const shot = await screenshot(page.href, { adult })
         if (!shot) {
           notes.push(`screenshot failed for ${page.href}`)
-          if (page.href === row.url) break // if the homepage fails, subpages will too
           continue
         }
         const ext = shot.contentType === 'image/jpeg' ? 'jpg' : 'png'
         const fileName = `${row.id}/${Date.now()}-${slugify(page.text)}.${ext}`
-        if (!(await uploadImage(db, 'submission-screenshots', shot.bytes, shot.contentType, fileName))) {
+        const bucket = adult ? 'adult-submission-screenshots' : 'submission-screenshots'
+        if (!(await uploadImage(db, bucket, shot.bytes, shot.contentType, fileName))) {
           notes.push(`screenshot upload failed for ${page.href}`)
           continue
         }
-        const { data: pub } = db.storage.from('submission-screenshots').getPublicUrl(fileName)
+        const { data: pub } = db.storage.from(bucket).getPublicUrl(fileName)
         const { error } = await db.from('submission_screenshots').insert({
           submission_id: row.id,
-          screenshot_url: publicStorageUrl(pub.publicUrl, publicUrl),
+          screenshot_url: adult ? '' : publicStorageUrl(pub.publicUrl, publicUrl),
           page_url: page.href,
           page_title: page.text,
           storage_path: fileName,
@@ -594,6 +618,7 @@ export async function completeListingAssets(db: Db, row: ListingRow, opts: Compl
         result.screenshots++
         result.provider = shot.provider
         if (!homepage) homepage = shot
+        existingUrls.add(page.href)
         log(`${row.title ?? row.id}: screenshot of ${page.href} via ${shot.provider}`)
       }
 
@@ -606,6 +631,7 @@ export async function completeListingAssets(db: Db, row: ListingRow, opts: Compl
         }
       }
     }
+    if (needPricingCheck) updates.pricing_screenshot_checked_at = new Date().toISOString()
   } else {
     notes.push('nothing missing')
   }
