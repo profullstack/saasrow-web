@@ -5,6 +5,7 @@ set -euo pipefail
 
 APP_DIR=${SAASROW_APP_DIR:-/home/anthony/www/saasrow.com/app}
 CONTAINER=${SAASROW_FUNCTIONS_CONTAINER:-saasrow-com-supabase-functions}
+REMOTE_ROOT=${SAASROW_FUNCTIONS_ROOT:-/home/deno/functions}
 TARGET=${1:?usage: deploy-selfhosted-edge-functions.sh <deployed-git-sha>}
 cd "$APP_DIR"
 ACTUAL=$(git rev-parse HEAD)
@@ -18,7 +19,8 @@ FILES=(
 changed=0
 for file in "${FILES[@]}"; do
   local_hash=$(sha256sum "$APP_DIR/$file" | awk '{print $1}')
-  remote_hash=$(docker exec "$CONTAINER" sha256sum "/home/deno/functions/$file" 2>/dev/null | awk '{print $1}' || true)
+  remote_file=${file#supabase/functions/}
+  remote_hash=$(docker exec "$CONTAINER" sha256sum "$REMOTE_ROOT/$remote_file" 2>/dev/null | awk '{print $1}' || true)
   if [ "$local_hash" != "$remote_hash" ]; then changed=1; fi
 done
 if [ "$changed" -eq 0 ]; then
@@ -35,21 +37,24 @@ chmod 700 "$BACKUP_DIR"
 
 for file in "${FILES[@]}"; do
   mkdir -p "$BACKUP_DIR/$(dirname "$file")"
-  docker cp "$CONTAINER:/home/deno/functions/$file" "$BACKUP_DIR/$file"
+  remote_file=${file#supabase/functions/}
+  docker cp "$CONTAINER:$REMOTE_ROOT/$remote_file" "$BACKUP_DIR/$file"
 done
 
 rollback() {
   local file
   for file in "${FILES[@]}"; do
-    docker cp "$BACKUP_DIR/$file" "$CONTAINER:/home/deno/functions/$file.riotcoder-rollback"
-    docker exec "$CONTAINER" sh -ceu "mv '/home/deno/functions/$file.riotcoder-rollback' '/home/deno/functions/$file'"
+    remote_file=${file#supabase/functions/}
+    docker cp "$BACKUP_DIR/$file" "$CONTAINER:$REMOTE_ROOT/$remote_file.riotcoder-rollback"
+    docker exec "$CONTAINER" sh -ceu "mv '$REMOTE_ROOT/$remote_file.riotcoder-rollback' '$REMOTE_ROOT/$remote_file'"
   done
   docker restart "$CONTAINER" >/dev/null
 }
 
 for file in "${FILES[@]}"; do
-  docker cp "$APP_DIR/$file" "$CONTAINER:/home/deno/functions/$file.riotcoder-new"
-  docker exec "$CONTAINER" sh -ceu "mv '/home/deno/functions/$file.riotcoder-new' '/home/deno/functions/$file'"
+  remote_file=${file#supabase/functions/}
+  docker cp "$APP_DIR/$file" "$CONTAINER:$REMOTE_ROOT/$remote_file.riotcoder-new"
+  docker exec "$CONTAINER" sh -ceu "mv '$REMOTE_ROOT/$remote_file.riotcoder-new' '$REMOTE_ROOT/$remote_file'"
 done
 
 if ! docker restart "$CONTAINER" >/dev/null; then
