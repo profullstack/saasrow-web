@@ -15,10 +15,14 @@ FILES=(
   "supabase/functions/complete-listing/index.ts"
   "supabase/functions/capture-screenshots/index.ts"
 )
-if git rev-parse "$TARGET^1" >/dev/null 2>&1 && ! git diff --quiet "$TARGET^1" "$TARGET" -- "${FILES[@]}"; then
-  :
-elif git rev-parse "$TARGET^1" >/dev/null 2>&1; then
-  echo "no listing-asset edge changes at $TARGET"
+changed=0
+for file in "${FILES[@]}"; do
+  local_hash=$(sha256sum "$APP_DIR/$file" | awk '{print $1}')
+  remote_hash=$(docker exec "$CONTAINER" sha256sum "/home/deno/functions/$file" 2>/dev/null | awk '{print $1}' || true)
+  if [ "$local_hash" != "$remote_hash" ]; then changed=1; fi
+done
+if [ "$changed" -eq 0 ]; then
+  echo "listing-asset edge functions already match $TARGET"
   exit 0
 fi
 

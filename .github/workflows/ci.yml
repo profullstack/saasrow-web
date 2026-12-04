@@ -12,6 +12,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Check deployment helpers
+        run: |
+          bash -n scripts/deploy-selfhosted-edge-functions.sh
+          node --check scripts/migrate-adult-screenshot-storage.mjs
       # The version comes from packageManager in package.json, the same Bun the
       # image (.nixpacks/Dockerfile) pins.
       - uses: oven-sh/setup-bun@v2
