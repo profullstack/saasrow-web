@@ -7,7 +7,7 @@ import {
   resendLastEvent,
   isSuppressingEvent,
 } from 'npm:@profullstack/weekly-digest@^0.1.0'
-import { buildDigestMessage, rankTop, type OwnedRow, type SignalRow, type TopEntry } from '../_shared/weeklyDigest.ts'
+import { buildDigestMessage, rankTop, resolveIssueTop, type OwnedRow, type SignalRow, type TopEntry } from '../_shared/weeklyDigest.ts'
 import { networkPromo } from '../_shared/networkPromo.ts'
 import { isSendableEmail } from '../_shared/emailRecipients.ts'
 
@@ -144,12 +144,21 @@ Deno.serve(async (req: Request) => {
       ;({ data: issue } = await sb.from('digest_issues').select('*').eq('issue_key', key).single())
       console.log(`[weekly-digest] issue ${key} created: top ${top.length}, ${added ?? 0} new subscribers`)
     }
-    if (issue.completed_at) return json({ sent: 0, issue: key, completed: true, checked, suppressed })
-    const top = issue.top as TopEntry[]
+    let top = issue.top as TopEntry[]
     if (!top.length) {
-      await sb.from('digest_issues').update({ completed_at: now.toISOString() }).eq('id', issue.id)
-      return json({ sent: 0, issue: key, skipped: 'no activity this week' })
+      // Analytics can arrive after the first scheduled tick. Do not freeze an
+      // empty issue as complete: retry until this week's real signals exist.
+      const refreshed = await computeTop(now)
+      top = resolveIssueTop(top, refreshed.top)
+      if (!top.length) return json({ sent: 0, issue: key, skipped: 'waiting for weekly activity', checked, suppressed })
+      const { error: refreshError } = await sb
+        .from('digest_issues')
+        .update({ top, window_until: now.toISOString(), completed_at: null })
+        .eq('id', issue.id)
+      if (refreshError) throw new Error(`refresh issue: ${refreshError.message}`)
+      issue = { ...issue, top, window_until: now.toISOString(), completed_at: null }
     }
+    if (issue.completed_at) return json({ sent: 0, issue: key, completed: true, checked, suppressed })
 
     // ---- 3. next recipients ----
     const perRun = Math.min(500, Math.max(1, Number(Deno.env.get('DIGEST_PER_RUN')) || 200))

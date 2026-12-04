@@ -55,6 +55,11 @@ export interface OwnedRow {
   votes?: number | string | null
 }
 
+/** Keep a frozen issue list, but let a previously empty issue pick up late signals. */
+export function resolveIssueTop(existing: TopEntry[], refreshed: TopEntry[]): TopEntry[] {
+  return existing.length ? existing : refreshed
+}
+
 const n = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0)
 const base = (siteUrl: string) => siteUrl.replace(/\/+$/, '')
 const dollars = (cents: number) => `$${cents % 100 === 0 ? cents / 100 : (cents / 100).toFixed(2)}`
