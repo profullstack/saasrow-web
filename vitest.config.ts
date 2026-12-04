@@ -35,6 +35,7 @@ export default defineConfig({
       { find: 'server-only', replacement: path.resolve(__dirname, './__tests__/stubs/server-only.ts') },
       // Edge functions import Deno-style npm: specifiers; tests resolve the installed package.
       { find: /^npm:@profullstack\/cross-promo@.*$/, replacement: '@profullstack/cross-promo' },
+      { find: /^npm:@profullstack\/weekly-digest@.*$/, replacement: '@profullstack/weekly-digest' },
     ],
   },
 })
