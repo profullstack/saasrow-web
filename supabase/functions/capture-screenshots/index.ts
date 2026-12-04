@@ -48,6 +48,7 @@ Deno.serve(async (req: Request) => {
       .eq('id', submissionId)
       .maybeSingle()
     if (!row) return json({ error: 'No such submission' }, 404)
+    if (row.status === 'adult') return json({ error: 'Adult listing screenshots are managed by the members-only asset workflow' }, 403)
 
     const effectiveTier = row.tier ?? tier
     if (effectiveTier !== 'featured' && effectiveTier !== 'premium') {
@@ -68,7 +69,7 @@ Deno.serve(async (req: Request) => {
       supabase,
       { ...row, tier: effectiveTier },
       {
-        screenshot: (url) => captureScreenshot(url, env, { log: (m) => console.log('[screenshot]', m) }),
+        screenshot: (url, options) => captureScreenshot(url, env, { adult: options.adult, log: (m) => console.log('[screenshot]', m) }),
         maxNavPages: 4,
         publicUrl,
         log: (m) => console.log('[capture-screenshots]', m),

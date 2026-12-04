@@ -21,7 +21,7 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Client-Info, Apikey, X-Admin-Token',
 }
 
-const ROW_COLUMNS = 'id, url, title, tier, logo, image, status, assets_checked_at'
+const ROW_COLUMNS = 'id, url, title, tier, logo, image, status, assets_checked_at, pricing_screenshot_checked_at'
 const SINGLE_COOLDOWN_MS = 60 * 60 * 1000
 const BATCH_THROTTLE_MS = 4 * 60 * 1000
 /** Stop starting new listings in a batch after this long, to stay inside the function's wall clock. */
@@ -64,10 +64,14 @@ Deno.serve(async (req: Request) => {
       admin = Boolean(data)
     }
 
-    const screenshot = (url: string) =>
-      captureScreenshot(url, env, { log: (m) => console.log('[screenshot]', m) })
+    const screenshot = (url: string, options: { adult: boolean }) =>
+      captureScreenshot(url, env, { adult: options.adult, log: (m) => console.log('[screenshot]', m) })
     const complete = (row: Parameters<typeof completeListingAssets>[1]) =>
-      completeListingAssets(supabase, row, { screenshot, publicUrl, log: (m) => console.log('[complete-listing]', m) })
+      completeListingAssets(supabase, row, {
+        screenshot,
+        publicUrl,
+        log: (m) => console.log('[complete-listing]', m),
+      })
 
     if (typeof body.submissionId === 'string' && body.submissionId) {
       const { data: row } = await supabase
@@ -76,7 +80,8 @@ Deno.serve(async (req: Request) => {
         .eq('id', body.submissionId)
         .maybeSingle()
       if (!row) return json({ error: 'No such submission' }, 404)
-      if (row.status !== 'approved') return json({ skipped: 'not approved', id: row.id })
+      if (row.status !== 'approved' && row.status !== 'adult') return json({ skipped: 'not live', id: row.id })
+      if (row.status === 'adult' && !admin) return json({ error: 'Adult screenshot requests require an admin token' }, 403)
       const checked = row.assets_checked_at ? Date.parse(row.assets_checked_at) : 0
       if (!admin && Date.now() - checked < SINGLE_COOLDOWN_MS) {
         return json({ skipped: 'checked recently', id: row.id })

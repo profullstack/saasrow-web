@@ -45,17 +45,18 @@ runtime-specific imports so it runs in Deno and in Node:
   a maker replaces it by uploading a logo on the management page. After the
   2026-09-05 run every approved listing has a logo (6 of the 15 stragglers
   came from the ladder, 9 are monograms).
-- `captureScreenshot(url, env)` — a provider chain: ScreenshotOne if
-  `SCREENSHOT_API_KEY` is set, Rasterwise if `GETSCREENSHOT_API_KEY` is set,
-  then the keyless public Microlink and thum.io services. Every result is
-  byte-sniffed; an HTML error page with an image content-type is rejected.
-  Adding a paid key makes it first in line with no code change.
+- `captureScreenshot(url, env)` — c0mpute's `crawl.screenshot` first when the
+  saasrow house key is configured, followed by ScreenshotOne and Rasterwise
+  when their keys are set, then the keyless public Microlink and thum.io
+  services. Every result is byte-sniffed; an HTML error page with an image
+  content-type is rejected. Adult pages use c0mpute only and send the explicit
+  adult flag so the auction reaches opted-in operators.
 - `completeListingAssets(db, row, { screenshot })` — fills only what is
-  missing: favicon → `logo`, og:image → `image`, homepage screenshot (plus
-  up to three nav pages for paid tiers) → `submission_screenshots`. With no
-  og:image the homepage screenshot becomes the `image`. Always stamps
-  `software_submissions.assets_checked_at`, even on failure, so a site with
-  nothing to give is not retried every sweep.
+  missing: favicon → `logo`, og:image → `image`, homepage screenshot, plus a
+  pricing page for free listings or up to three nav pages for paid tiers.
+  With no og:image the homepage screenshot becomes the `image`. Adult listings
+  get private screenshots only. Always stamps `software_submissions.assets_checked_at`,
+  even on failure, so a site with nothing to give is not retried every sweep.
 
 Three callers:
 
@@ -63,12 +64,14 @@ Three callers:
 | --- | --- | --- |
 | `admin-submissions` → `complete-listing` `{submissionId}` | every approval, any tier, after the response via `EdgeRuntime.waitUntil` | provider chain |
 | pg_cron `complete-listing-sweep` → `complete-listing` `{batch: 3}` | every 10 minutes | provider chain |
-| `scripts/backfill-listing-assets.mjs` | by hand, for bulk work | local headless Chrome, chain as fallback |
+| `scripts/backfill-listing-assets.mjs` | by hand, for bulk work | c0mpute first, local Chrome and chain fallback; `--c0mpute-only` avoids any fallback |
 
 `listings_needing_assets(max_rows, cooldown)` (SQL, security definer, service
 role only) is the single definition of "incomplete": approved, not checked
-within the cooldown (default 14 days), and missing a logo, an image or any
-screenshot. Both the sweep and the script call it.
+within the cooldown (default 14 days), and missing a logo, an image, a
+screenshot, or the periodic pricing-page check. The second migration also
+includes adult listings without screenshots and retries those daily so the
+free c0mpute account allowance can fill them over successive days.
 
 `complete-listing` is deployed with `verify_jwt: false` because the anon key
 in this project is a publishable key, not a JWT, and pg_cron has nothing
@@ -91,6 +94,13 @@ libs in `~/.local/share/chrome-deps`; the script sets `LD_LIBRARY_PATH` and
 `FONTCONFIG_FILE` itself. `CHROME_PATH` overrides the binary. Roughly three
 listings per ten seconds at concurrency 3.
 
+For an adult-only pass, use `--adult-only`; those captures use only c0mpute
+and set `adult: true`. For a targeted page that must use c0mpute without
+third-party or local fallback, pass `--submission-id <uuid> --c0mpute-only`.
+The house key gets the first 25 successful c0mpute calls per account per UTC
+day free; later successful calls cost $0.0048 each. This task does not top up
+the account.
+
 Run 2026-09-04 against all 417 approved listings; see the PR for the tally.
 
 ## Verifying
@@ -111,18 +121,21 @@ select * from cron.job_run_details order by start_time desc limit 5;
 
 ## Deploying
 
-As with every edge function here, merging deploys nothing. The dev box's
-Supabase CLI is logged in (token `saasrow-cli`, since 2026-09-05), so deploy
-from the repo root and the shared import resolves on its own:
+The self-hosted edge runtime is separate from the Next.js app. The CI deploy
+workflow backs up and syncs the shared listing-asset module plus these two
+functions after deploying the app. It preserves the runtime's `main` config,
+including the existing `verify_jwt: false` setting:
 
 ```bash
-supabase functions deploy complete-listing   --project-ref yfkuksfqyddufusonyuf --no-verify-jwt
-supabase functions deploy capture-screenshots --project-ref yfkuksfqyddufusonyuf --no-verify-jwt
-supabase functions deploy admin-submissions  --project-ref yfkuksfqyddufusonyuf --no-verify-jwt
+scripts/deploy-selfhosted-edge-functions.sh <deployed-git-sha>
 ```
 
-Redeploy `complete-listing` and `capture-screenshots` whenever
-`_shared/listingAssets.ts` changes (`admin-submissions` does not import it).
+Apply migrations in order: first `20261204140000_adult_listing_assets.sql`,
+deploy the edge functions, migrate any legacy adult objects with
+`scripts/migrate-adult-screenshot-storage.mjs --apply --backup-dir <private-dir>`,
+then apply `20261204140100_adult_listing_assets_sweep.sql` to enable adult
+backfill. For a single pricing-page backfill, pass `--submission-id <uuid>
+--c0mpute-only` to the backfill script.
 Migrations `add_assets_checked_at` and `schedule_complete_listing_sweep` are
 applied. `GETSCREENSHOT_API_KEY` in the edge secrets is the renewed Rasterwise
 key (2026-09-05); the same value is in Doppler `saasrow/prd` and the logicsrc
