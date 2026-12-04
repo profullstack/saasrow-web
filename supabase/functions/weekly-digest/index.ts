@@ -46,6 +46,7 @@ Deno.serve(async (req: Request) => {
     if (!apiKey) return json({ sent: 0, skipped: 'RESEND_API_KEY is not set' })
 
     const siteUrl = (Deno.env.get('SITE_URL') || 'https://saasrow.pwa.pit.world').replace(/\/$/, '')
+    const storageBase = Deno.env.get('SUPABASE_PUBLIC_URL') || 'https://saasrow-supabase.pwa.pit.world'
     const sb = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '')
     const body = await req.json().catch(() => ({}))
     const now = new Date()
@@ -58,7 +59,7 @@ Deno.serve(async (req: Request) => {
       const { since } = weekWindow(until)
       const { data, error } = await sb.rpc('digest_week_signals', { p_since: since.toISOString(), p_until: until.toISOString() })
       if (error) throw new Error(`signals: ${error.message}`)
-      return { since, top: rankTop((data ?? []) as SignalRow[]) }
+      return { since, top: rankTop((data ?? []) as SignalRow[], 10, storageBase) }
     }
 
     const ownedFor = async (emails: string[], since: Date) => {

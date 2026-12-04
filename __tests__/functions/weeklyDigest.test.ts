@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildDigestMessage, ownedEntry, rankTop, upgradeNote } from '../../supabase/functions/_shared/weeklyDigest'
+import { buildDigestMessage, logoUrl, ownedEntry, rankTop, upgradeNote } from '../../supabase/functions/_shared/weeklyDigest'
 import { maskEmail, isDigestToken } from '../../src/lib/digestPrefs'
 
 const SITE = 'https://saasrow.example'
@@ -16,6 +16,14 @@ describe('weekly digest', () => {
     expect(top.map((t) => t.title)).toEqual(['Busy', 'Voted', 'New'])
     expect(top[2].logo).toBeNull()
     expect(top[0].rank).toBe(1)
+  })
+
+  it('turns storage logo names into public URLs, drops favicons', () => {
+    expect(logoUrl('123-ab.png', 'https://sb.example/')).toBe('https://sb.example/storage/v1/object/public/software-logos/123-ab.png')
+    expect(logoUrl('123-ab.x-icon', 'https://sb.example')).toBeNull()
+    expect(logoUrl('https://cdn.example/l.webp')).toBe('https://cdn.example/l.webp')
+    expect(logoUrl('../etc/passwd.png', 'https://sb.example')).toBeNull()
+    expect(logoUrl(null)).toBeNull()
   })
 
   it('quotes only the prices the checkout charges', () => {

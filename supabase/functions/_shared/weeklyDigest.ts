@@ -61,8 +61,22 @@ const dollars = (cents: number) => `$${cents % 100 === 0 ? cents / 100 : (cents 
 const day = (iso: string) =>
   new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 
+/**
+ * Logos are object names in the public `software-logos` bucket (or, for older
+ * rows, full URLs). Email clients render PNG/JPEG/GIF/WebP; favicons (.ico) and
+ * SVG are dropped rather than shown broken.
+ */
+export function logoUrl(logo: string | null | undefined, storageBase?: string): string | null {
+  const v = String(logo ?? '').trim()
+  if (!v) return null
+  if (!/\.(png|jpe?g|gif|webp)(\?.*)?$/i.test(v)) return null
+  if (/^https:\/\//i.test(v)) return v
+  if (/^[\w.-]+$/.test(v) && storageBase) return `${storageBase.replace(/\/+$/, '')}/storage/v1/object/public/software-logos/${v}`
+  return null
+}
+
 /** The week's top 10, frozen into the issue row so every recipient gets the same list. */
-export function rankTop(rows: SignalRow[], limit = 10): TopEntry[] {
+export function rankTop(rows: SignalRow[], limit = 10, storageBase?: string): TopEntry[] {
   return rankListings(
     rows.map((r) => ({
       id: r.id,
@@ -83,7 +97,7 @@ export function rankTop(rows: SignalRow[], limit = 10): TopEntry[] {
     title: String(r.title ?? ''),
     tagline: String(r.description ?? '').replace(/\s+/g, ' ').trim().slice(0, 160),
     category: (r.category as string) ?? null,
-    logo: typeof r.logo === 'string' && /^https:\/\//i.test(r.logo) ? r.logo : null,
+    logo: logoUrl(r.logo as string | null, storageBase),
     isNew: Boolean(r.isNew),
     score: r.score,
   }))
