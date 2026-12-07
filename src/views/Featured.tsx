@@ -156,6 +156,10 @@ export default function FeaturedPage() {
       answer: 'No. Featured and Premium Lifetime are single payments. Premium Monthly and Yearly buy 30 or 365 days per payment and never renew on their own; pay again whenever you want more time.',
     },
     {
+      question: 'Can I list a commercial product for free, and do I have to renew it?',
+      answer: 'Yes, and no. Product owners may submit and maintain listings for commercial products; the Terms of Service say so. A free listing costs nothing and does not expire, so there is nothing to renew. It is public while your site links back to its SaaSRow page (the badge), which we check daily. If the link goes missing we email you and you have three days to put it back before the listing is hidden.',
+    },
+    {
       question: 'How can I pay?',
       answer: 'Checkout runs on CoinPay: pay with Bitcoin, Ethereum, Solana, USDC, USDT and other coins, or with PayPal.',
     },

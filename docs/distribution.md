@@ -73,6 +73,7 @@ pins the vector.
 | `/api/v1/listings/{id}` | GET, PATCH, DELETE | One of yours |
 | `/api/v1/listings/{id}/badge` | GET | The badge a free listing needs on its site: state, HTML, Markdown |
 | `/api/v1/listings/{id}/badge/check` | POST | Re-check the site for the badge now |
+| `/api/v1/listings/{id}/images` | POST | Upload or replace the logo and cover image: multipart `logo` / `image` files, or JSON `logo_base64` / `image_base64`. PNG, JPEG, WebP or GIF; 2 MB / 5 MB |
 
 A listing created here is byte-for-byte what the website's submit form
 produces: `status = pending`, `tier = free`, a fresh `management_token`, a

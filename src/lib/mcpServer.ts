@@ -23,12 +23,14 @@ import {
   listOwnedListings,
   getOwnedListing,
   updateOwnedListing,
+  setOwnedListingImages,
   deleteOwnedListing,
 } from './listings'
 import { vocabularyManifest } from './vocab'
 import { siteUrl } from './structuredData'
 import { ApiError } from './publicApi'
 import { LISTING_LIMITS } from './listingInput'
+import { decodeBase64Image, type ListingImageKind } from './listingImageRules'
 import type { ApiPrincipal } from './apiAuth'
 import { checkOwnedBadge, getOwnedBadge } from './badge'
 import { getAdultListing, isAdultListing, listAdultListings } from './adult'
@@ -236,6 +238,20 @@ export const WRITE_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'string', description: 'The listing id (uuid).' }, ...LISTING_PROPERTIES },
+      required: ['id'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'set_listing_images',
+    description: `Upload or replace the logo and/or cover image of one of your own listings. Send each file as base64 (a data URL works too). PNG, JPEG, WebP or GIF; logo up to 2 MB, cover image up to 5 MB. ${AUTH_NOTE}`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'The listing id (uuid).' },
+        logo_base64: { type: 'string', description: 'The logo file, base64 encoded.' },
+        image_base64: { type: 'string', description: 'The cover image file, base64 encoded.' },
+      },
       required: ['id'],
       additionalProperties: false,
     },
@@ -510,6 +526,19 @@ async function callTool(name: string, args: Record<string, unknown>, ctx: McpCon
       if (typeof id !== 'string' || !id) return toolError('update_listing requires a string "id" argument.')
       return toolResult(await updateOwnedListing(principal, id, patch))
     }
+    case 'set_listing_images': {
+      const id = requireId(args)
+      if (!id) return toolError('set_listing_images requires a string "id" argument.')
+      const files: Partial<Record<ListingImageKind, Uint8Array>> = {}
+      for (const kind of ['logo', 'image'] as const) {
+        const value = args[`${kind}_base64`]
+        if (value === undefined || value === null || value === '') continue
+        const bytes = decodeBase64Image(value)
+        if (!bytes) return toolError(`${kind}_base64 must be a base64 string.`)
+        files[kind] = bytes
+      }
+      return toolResult(await setOwnedListingImages(principal, id, files))
+    }
     case 'delete_listing': {
       const id = requireId(args)
       if (!id) return toolError('delete_listing requires a string "id" argument.')
@@ -588,10 +617,10 @@ export async function handleMcpMessage(
       return ok(id, {
         protocolVersion,
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'saasrow', version: '1.3.0', websiteUrl: siteUrl() },
+        serverInfo: { name: 'saasrow', version: '1.5.0', websiteUrl: siteUrl() },
         instructions:
           'SaaSRow is a directory of software and SaaS products. Use search_products to find tools by use case, audience, platform, pricing model, or as an alternative to a named competitor. Call get_vocabulary first if you need the exact filter terms. ' +
-          'With an API key you can also create_listing for a product you make and manage it with list_my_listings, update_listing and delete_listing, and check my_karma. ' +
+          'With an API key you can also create_listing for a product you make and manage it with list_my_listings, update_listing, set_listing_images (logo and cover image) and delete_listing, and check my_karma. ' +
           'karma_rules and karma_leaderboard explain and rank SaaSRow karma.' +
           who,
       })

@@ -27,8 +27,23 @@ export default function TermsPage() {
             <section>
               <h2 className="text-white text-2xl font-bold font-ubuntu mb-3">2. Use License</h2>
               <p className="text-white/90 font-ubuntu leading-relaxed">
-                Permission is granted to temporarily access the materials on SaaSRow for personal,
-                non-commercial transitory viewing only.
+                You may browse SaaSRow and use what you find here to discover, compare and choose
+                software, for yourself or for your business. The directory&apos;s own text, design
+                and data stay ours: do not republish the directory as a whole without asking.
+              </p>
+              <p className="text-white/90 font-ubuntu leading-relaxed mt-3">
+                If you make or represent a product, you may submit it and maintain its listing,
+                including for a commercial product. That is what the directory is for. You can do
+                this on the website, through the API, the command-line tool or the MCP server, as
+                described in the <a href="/developers" className="text-[#4FFFE3] underline">developer guide</a>.
+                Listings are reviewed before they appear, and we may decline or remove one.
+              </p>
+              <p className="text-white/90 font-ubuntu leading-relaxed mt-3">
+                A free listing costs nothing and does not expire, so there is nothing to renew. It
+                is shown publicly while the product&apos;s website links back to its SaaSRow page
+                (the badge), which we check daily. Featured and Premium listings are paid, do not
+                need the badge, and never renew or charge again on their own. Current prices are
+                on the <a href="/featured" className="text-[#4FFFE3] underline">pricing page</a>.
               </p>
             </section>
 

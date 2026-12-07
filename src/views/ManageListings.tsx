@@ -16,6 +16,7 @@ import { callFn } from '@/lib/clientApi'
 import { adoptManagementToken } from '@/lib/member'
 import { BadgePanel } from '../components/BadgePanel'
 import { EnhancedEditor } from '../components/EnhancedEditor'
+import { ListingImagesEditor } from '../components/ListingImagesEditor'
 import type { EnhancedListing } from '../lib/enhanced'
 
 interface SocialLink {
@@ -282,48 +283,38 @@ export default function ManageListings() {
   }
 
   const handleSave = async () => {
-    if (!token) return
+    if (!token || !editingId) return
 
     setSaving(true)
     try {
-      const response = await callFn('submissions', {
-        method: 'PUT',
-        body: { token, submission: formData },
+      // The same endpoint the API and the CLI use. The old call sent PUT to
+      // the submissions function, which only answers 405.
+      const response = await fetch(`/api/v1/listings/${editingId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'x-management-token': decodeURIComponent(token) },
+        body: JSON.stringify({
+          title: formData.title,
+          url: formData.url,
+          description: formData.description,
+          category: formData.category,
+          tags: formData.tags || [],
+        }),
       })
 
-      const result = await response.json()
+      const result = await response.json().catch(() => null)
 
       if (!response.ok) {
-        throw new Error(result.error || 'Failed to save submission')
+        throw new Error(result?.error?.message || `Could not save your changes (${response.status}). Try again in a minute.`)
       }
 
       await fetchSubmissions()
-      setEditingId(null)
       handleCancelEdit()
+      setAlertMessage({ type: 'success', message: 'Saved.' })
     } catch (err) {
-      setAlertMessage({ type: 'error', message: err instanceof Error ? err.message : 'Failed to save submission' })
+      setAlertMessage({ type: 'error', message: err instanceof Error ? err.message : 'Could not save your changes' })
     } finally {
       setSaving(false)
     }
-  }
-
-  const addSocialLink = () => {
-    setFormData({
-      ...formData,
-      socialLinks: [...(formData.socialLinks || []), { platform: '', url: '' }]
-    })
-  }
-
-  const updateSocialLink = (index: number, field: 'platform' | 'url', value: string) => {
-    const links = [...(formData.socialLinks || [])]
-    links[index] = { ...links[index], [field]: value }
-    setFormData({ ...formData, socialLinks: links })
-  }
-
-  const removeSocialLink = (index: number) => {
-    const links = [...(formData.socialLinks || [])]
-    links.splice(index, 1)
-    setFormData({ ...formData, socialLinks: links })
   }
 
   const handleGenerateScreenshots = async (submissionId: string, url: string, tier: string) => {
@@ -673,89 +664,9 @@ export default function ManageListings() {
                       />
                     </div>
 
-                    {formData.logo && (
-                      <div>
-                        <label className="block text-sm font-medium text-white/90 mb-2 font-ubuntu">
-                          Logo/Favicon
-                        </label>
-                        <div className="flex items-center gap-4 p-4 bg-[#1a1a1a] border border-white/10 rounded-xl">
-                          <div className="w-16 h-16 rounded-lg bg-white p-2 flex items-center justify-center flex-shrink-0">
-                            <img
-                              src={`${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/software-logos/${formData.logo}`}
-                              alt="Logo"
-                              className="max-w-full max-h-full object-contain"
-                              onError={(e) => {
-                                e.currentTarget.style.display = 'none'
-                              }}
-                            />
-                          </div>
-                          <div className="flex-1">
-                            <p className="text-white/70 text-sm font-ubuntu">Current logo uploaded</p>
-                            <p className="text-white/50 text-xs font-ubuntu mt-1">Contact support to change images</p>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                    {formData.image && (
-                      <div>
-                        <label className="block text-sm font-medium text-white/90 mb-2 font-ubuntu">
-                          Banner Image
-                        </label>
-                        <div className="p-4 bg-[#1a1a1a] border border-white/10 rounded-xl">
-                          <div className="rounded-lg overflow-hidden mb-2">
-                            <img
-                              src={`${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/software-images/${formData.image}`}
-                              alt="Banner"
-                              className="w-full h-48 object-cover"
-                              onError={(e) => {
-                                e.currentTarget.style.display = 'none'
-                              }}
-                            />
-                          </div>
-                          <p className="text-white/70 text-sm font-ubuntu">Current banner uploaded</p>
-                          <p className="text-white/50 text-xs font-ubuntu mt-1">Contact support to change images</p>
-                        </div>
-                      </div>
-                    )}
-
-                    <div>
-                      <div className="flex justify-between items-center mb-2">
-                        <label className="block text-sm font-medium text-white/90 font-ubuntu">Social Links</label>
-                        <button
-                          type="button"
-                          onClick={addSocialLink}
-                          className="text-sm text-[#4FFFE3] hover:text-[#E0FF04] font-ubuntu"
-                        >
-                          + Add Link
-                        </button>
-                      </div>
-                      {(formData.socialLinks || []).map((link, index) => (
-                        <div key={index} className="flex flex-col sm:flex-row gap-2 mb-2">
-                          <input
-                            type="text"
-                            placeholder="Platform (e.g., Twitter)"
-                            value={link.platform}
-                            onChange={(e) => updateSocialLink(index, 'platform', e.target.value)}
-                            className="flex-1 px-4 py-3 bg-[#1a1a1a] border border-white/10 rounded-xl text-white placeholder-white/40 focus:ring-2 focus:ring-[#4FFFE3] focus:border-transparent font-ubuntu text-sm sm:text-base"
-                          />
-                          <input
-                            type="url"
-                            placeholder="URL"
-                            value={link.url}
-                            onChange={(e) => updateSocialLink(index, 'url', e.target.value)}
-                            className="flex-1 px-4 py-3 bg-[#1a1a1a] border border-white/10 rounded-xl text-white placeholder-white/40 focus:ring-2 focus:ring-[#4FFFE3] focus:border-transparent font-ubuntu text-sm sm:text-base"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => removeSocialLink(index)}
-                            className="px-3 py-2 text-red-400 hover:bg-red-400/10 rounded-lg font-ubuntu text-sm"
-                          >
-                            Remove
-                          </button>
-                        </div>
-                      ))}
-                    </div>
+                    <p className="text-white/50 text-xs font-ubuntu">
+                      The logo and cover image are changed on the listing card: Cancel, then use Logo and cover image.
+                    </p>
 
                     <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 pt-4">
                       <button
@@ -836,6 +747,14 @@ export default function ManageListings() {
                         </span>
                       ))}
                     </div>
+
+                    <ListingImagesEditor
+                      listing={submission}
+                      managementToken={token ? decodeURIComponent(token) : undefined}
+                      onSaved={(patch) =>
+                        setSubmissions((prev) => prev.map((s) => (s.id === submission.id ? { ...s, ...patch } : s)))
+                      }
+                    />
 
                     {submission.status !== 'rejected' && (
                       <EnhancedEditor

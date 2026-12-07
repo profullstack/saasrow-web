@@ -10,6 +10,7 @@ import type { Submission } from './submissions'
 import type { ApiPrincipal } from './apiAuth'
 import { badgeAdvice, badgeSnippets, badgeState } from './badgeShared'
 import { ENHANCED_PITCH, hasEnhancedTier, type EnhancedListing } from './enhanced'
+import { LISTING_IMAGE_RULES, checkListingImage, type ListingImageKind } from './listingImageRules'
 
 // Owned-listing operations behind the authenticated API, the MCP write tools
 // and the CLI. Everything here is scoped to the caller's user id; a listing
@@ -217,4 +218,53 @@ export async function deleteOwnedListing(principal: ApiPrincipal, id: string): P
     .eq('id', id)
     .eq('user_id', principal.userId)
   if (error) throw new Error(`deleteOwnedListing failed: ${error.message}`)
+}
+
+/**
+ * Replace a listing's logo and/or cover image with files the owner sent.
+ * Each file is checked by its bytes (size and real image type), stored under
+ * a name made here, and only then written to the listing, so a row can never
+ * point at an object that was not stored. The previous object is left in
+ * storage: nothing is deleted.
+ */
+export async function setOwnedListingImages(
+  principal: ApiPrincipal,
+  id: string,
+  files: Partial<Record<ListingImageKind, Uint8Array>>,
+) {
+  const kinds = (['logo', 'image'] as const).filter((kind) => files[kind])
+  if (kinds.length === 0) {
+    throw new ApiError(400, 'Send a "logo" file, an "image" (cover) file, or both')
+  }
+  const checked = kinds.map((kind) => {
+    const bytes = files[kind] as Uint8Array
+    const check = checkListingImage(kind, bytes)
+    if (!check.ok) throw new ApiError(check.status, check.error)
+    return { kind, bytes, ...check }
+  })
+
+  await claimLegacyListings(principal)
+  await fetchOwned(principal, id)
+
+  const supabase = getSupabaseAdmin()
+  const patch: Partial<Record<ListingImageKind, string>> = {}
+  for (const file of checked) {
+    const rule = LISTING_IMAGE_RULES[file.kind]
+    const name = `${Date.now()}-${randomUUID()}.${file.ext}`
+    const { error } = await supabase.storage
+      .from(rule.bucket)
+      .upload(name, file.bytes, { contentType: file.contentType, upsert: false })
+    if (error) throw new Error(`setOwnedListingImages upload failed: ${error.message}`)
+    patch[file.kind] = name
+  }
+
+  const { data, error } = await supabase
+    .from('software_submissions')
+    .update(patch)
+    .eq('id', id)
+    .eq('user_id', principal.userId)
+    .select(OWNED_COLUMNS)
+    .single()
+  if (error) throw new Error(`setOwnedListingImages update failed: ${error.message}`)
+  return serializeOwnedListing(data as unknown as OwnedRow)
 }

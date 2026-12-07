@@ -8,6 +8,7 @@ import { callFn } from '@/lib/clientApi'
 import { trackEvent, analyticsEvents } from '../lib/analytics'
 import VocabPicker from '../components/VocabPicker'
 import { BadgePanel } from '../components/BadgePanel'
+import { uploadListingFile } from '../lib/uploadClient'
 import { memberHeaders, useMember } from '@/lib/member'
 import { ADULT_CATEGORY, ADULT_LABEL, ADULT_NOTICE } from '@/lib/adultShared'
 import {
@@ -202,8 +203,8 @@ export default function SubmitPage() {
   const handleImageUpload = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (file) {
-      if (file.size > 10 * 1024 * 1024) {
-        setMessage({ type: 'error', text: 'Image file must be less than 10MB' })
+      if (file.size > 5 * 1024 * 1024) {
+        setMessage({ type: 'error', text: 'Image file must be less than 5MB' })
         return
       }
       setImageFile(file)
@@ -221,43 +222,25 @@ export default function SubmitPage() {
       let uploadedImagePath: string | null = null
 
       if (logoFile) {
-        const fileExt = logoFile.name.split('.').pop()
-        const fileName = `${Date.now()}-${Math.random().toString(36).substring(7)}.${fileExt}`
-        const logoForm = new FormData()
-        logoForm.append('bucket', 'software-logos')
-        logoForm.append('path', fileName)
-        logoForm.append('file', logoFile)
-        const logoRes = await fetch('/api/upload', { method: 'POST', body: logoForm })
-        const logoJson = await logoRes.json()
-        const logoError = logoRes.ok ? null : (logoJson.error || 'upload failed')
-
-        if (logoError) {
-          setMessage({ type: 'error', text: 'Failed to upload logo' })
+        const uploaded = await uploadListingFile('software-logos', logoFile)
+        if (!uploaded.ok) {
+          setMessage({ type: 'error', text: `Failed to upload logo: ${uploaded.error}` })
           setIsSubmitting(false)
           return
         }
-        uploadedLogoPath = fileName
+        uploadedLogoPath = uploaded.path
       } else if (fetchedLogoPath) {
         uploadedLogoPath = fetchedLogoPath
       }
 
       if (imageFile) {
-        const fileExt = imageFile.name.split('.').pop()
-        const fileName = `${Date.now()}-${Math.random().toString(36).substring(7)}.${fileExt}`
-        const imageForm = new FormData()
-        imageForm.append('bucket', 'software-images')
-        imageForm.append('path', fileName)
-        imageForm.append('file', imageFile)
-        const imageRes = await fetch('/api/upload', { method: 'POST', body: imageForm })
-        const imageJson = await imageRes.json()
-        const imageError = imageRes.ok ? null : (imageJson.error || 'upload failed')
-
-        if (imageError) {
-          setMessage({ type: 'error', text: 'Failed to upload image' })
+        const uploaded = await uploadListingFile('software-images', imageFile)
+        if (!uploaded.ok) {
+          setMessage({ type: 'error', text: `Failed to upload image: ${uploaded.error}` })
           setIsSubmitting(false)
           return
         }
-        uploadedImagePath = fileName
+        uploadedImagePath = uploaded.path
       } else if (fetchedImagePath) {
         uploadedImagePath = fetchedImagePath
       }
@@ -967,7 +950,7 @@ export default function SubmitPage() {
                         />
                       </label>
                     )}
-                    <p className="text-white/50 text-xs font-ubuntu mt-2">Max 10MB. PNG, JPG, WEBP</p>
+                    <p className="text-white/50 text-xs font-ubuntu mt-2">Max 5MB. PNG, JPG, WEBP</p>
                   </div>
                 </div>
               </div>

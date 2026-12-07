@@ -503,6 +503,24 @@ export function publicStorageUrl(url: string, publicBase: string | null | undefi
   return publicBase.replace(/\/+$/, '') + url.slice(at)
 }
 
+/**
+ * True for a URL no browser outside the Docker network can open: a host with
+ * no dot (api-gw, kong, localhost), a loopback or private address, or
+ * anything that is not http(s). Used to refuse storing such a link at all.
+ */
+export function isInternalUrl(url: string): boolean {
+  let host: string
+  try {
+    const parsed = new URL(url)
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return true
+    host = parsed.hostname.toLowerCase()
+  } catch {
+    return true
+  }
+  if (!host.includes('.')) return true
+  return /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|0\.)/.test(host) || host.endsWith('.internal') || host.endsWith('.local')
+}
+
 export interface CompletionOptions {
   /** How to take a screenshot. Adult pages carry an explicit opt-in flag. */
   screenshot: (url: string, options: ScreenshotRequestOptions) => Promise<Screenshot | null>
@@ -604,9 +622,16 @@ export async function completeListingAssets(db: Db, row: ListingRow, opts: Compl
           continue
         }
         const { data: pub } = db.storage.from(bucket).getPublicUrl(fileName)
+        const screenshotUrl = adult ? '' : publicStorageUrl(pub.publicUrl, publicUrl)
+        // Without SUPABASE_PUBLIC_URL the link would carry the Docker-internal
+        // host. Store nothing instead: the next run captures it again.
+        if (!adult && isInternalUrl(screenshotUrl)) {
+          notes.push(`screenshot not saved for ${page.href}: no public storage URL (set SUPABASE_PUBLIC_URL)`)
+          continue
+        }
         const { error } = await db.from('submission_screenshots').insert({
           submission_id: row.id,
-          screenshot_url: adult ? '' : publicStorageUrl(pub.publicUrl, publicUrl),
+          screenshot_url: screenshotUrl,
           page_url: page.href,
           page_title: page.text,
           storage_path: fileName,

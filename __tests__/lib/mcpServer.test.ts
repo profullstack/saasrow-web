@@ -22,12 +22,14 @@ const listOwnedListings = vi.fn()
 const getOwnedListing = vi.fn()
 const updateOwnedListing = vi.fn()
 const deleteOwnedListing = vi.fn()
+const setOwnedListingImages = vi.fn()
 
 vi.mock('@/lib/listings', () => ({
   createListing: (...args: unknown[]) => createListing(...args),
   listOwnedListings: (...args: unknown[]) => listOwnedListings(...args),
   getOwnedListing: (...args: unknown[]) => getOwnedListing(...args),
   updateOwnedListing: (...args: unknown[]) => updateOwnedListing(...args),
+  setOwnedListingImages: (...args: unknown[]) => setOwnedListingImages(...args),
   deleteOwnedListing: (...args: unknown[]) => deleteOwnedListing(...args),
 }))
 
@@ -184,6 +186,7 @@ describe('tools/list', () => {
       'redeem_karma_credit',
       'rotate_webhook_secret',
       'search_products',
+      'set_listing_images',
       'submit_domains',
       'test_webhook',
       'update_listing',
@@ -379,6 +382,28 @@ describe('write tools', () => {
       { principal },
     )
     expect(updateOwnedListing).toHaveBeenCalledWith(principal, 'l1', { description: 'new' })
+  })
+
+  it('set_listing_images decodes the base64 files and rejects junk', async () => {
+    setOwnedListingImages.mockResolvedValue({ id: 'l1', logo_url: 'https://s/logo.png' })
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47]).toString('base64')
+    await handleMcpMessage(
+      { id: 1, method: 'tools/call', params: { name: 'set_listing_images', arguments: { id: 'l1', logo_base64: png } } },
+      { principal },
+    )
+    const [who, id, files] = setOwnedListingImages.mock.calls[0]
+    expect(who).toBe(principal)
+    expect(id).toBe('l1')
+    expect(Object.keys(files)).toEqual(['logo'])
+    expect(Array.from(files.logo as Uint8Array)).toEqual([0x89, 0x50, 0x4e, 0x47])
+
+    setOwnedListingImages.mockClear()
+    const bad = await handleMcpMessage(
+      { id: 2, method: 'tools/call', params: { name: 'set_listing_images', arguments: { id: 'l1', image_base64: '<svg>' } } },
+      { principal },
+    )
+    expect(JSON.stringify(bad)).toMatch(/image_base64 must be a base64 string/)
+    expect(setOwnedListingImages).not.toHaveBeenCalled()
   })
 
   it('delete_listing reports what it deleted', async () => {

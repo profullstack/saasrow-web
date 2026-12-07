@@ -132,7 +132,7 @@ describe('completeListingAssets', () => {
             uploads.push({ bucket, name, contentType: opts.contentType })
             return { error: null }
           },
-          getPublicUrl: (name: string) => ({ data: { publicUrl: `https://cdn/${bucket}/${name}` } }),
+          getPublicUrl: (name: string) => ({ data: { publicUrl: `https://cdn.test/${bucket}/${name}` } }),
         }),
       },
       from: (table: string) => {
