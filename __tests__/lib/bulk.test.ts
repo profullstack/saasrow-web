@@ -8,6 +8,8 @@ const {
   BULK_LIMITS,
   bulkClientIp,
   createSaasrowAdapter,
+  guidedBadgeHtml,
+  guidedBatches,
   listingFieldsFromRecord,
   listingUrlFor,
   sniffImage,
@@ -241,6 +243,60 @@ describe('createSaasrowAdapter', () => {
     expect(new Set(db.uploads.map((u) => u.path)).size).toBe(1)
   })
 
+  it('upsert records a badge the guided flow found, through the site checker, and only then', async () => {
+    const db = fakeDb()
+    const verifyBadge = vi.fn(async () => ({}))
+    const adapter = createSaasrowAdapter({ ...deps(db), verifyBadge, isGuided: async () => true })
+    await adapter.upsert(record())
+    expect(verifyBadge).not.toHaveBeenCalled()
+    await adapter.upsert(record({ origin: 'https://badged.app', url: 'https://badged.app/', host: 'badged.app', badgeVerified: true }))
+    expect(verifyBadge).toHaveBeenCalledWith({ id: 'id-2', url: 'https://badged.app' })
+    expect(db.inserts.software_submissions[1]).toMatchObject({ status: 'approved', badge_exempt: false, badge_verified_at: new Date(1000).toISOString() })
+  })
+
+  it('a guided listing follows the free tier: not exempt, so the trigger holds it until the badge is found', async () => {
+    const db = fakeDb()
+    const isGuided = vi.fn(async (id: string) => id === 'guided-batch')
+    const adapter = createSaasrowAdapter({ ...deps(db), isGuided })
+    await adapter.upsert(record({ batchId: 'guided-batch' }))
+    await adapter.upsert(record({ origin: 'https://pasted.app', url: 'https://pasted.app/', host: 'pasted.app', batchId: 'paste-batch' }))
+    expect(isGuided).toHaveBeenCalledWith('guided-batch')
+    expect(db.inserts.software_submissions[0]).toMatchObject({ status: 'approved', badge_exempt: false })
+    expect(db.inserts.software_submissions[0]).not.toHaveProperty('badge_verified_at')
+    // A pasted list is published like a staff import, as before.
+    expect(db.inserts.software_submissions[1]).toMatchObject({ status: 'approved', badge_exempt: true })
+  })
+
+  it('a pasted record that somehow carries badgeVerified stays exempt and gets no verified date', async () => {
+    const db = fakeDb()
+    await createSaasrowAdapter(deps(db)).upsert(record({ badgeVerified: true }))
+    expect(db.inserts.software_submissions[0]).toMatchObject({ badge_exempt: true })
+    expect(db.inserts.software_submissions[0]).not.toHaveProperty('badge_verified_at')
+  })
+
+  it('a queue lookup that fails publishes exempt rather than losing the listing', async () => {
+    const db = fakeDb()
+    const adapter = createSaasrowAdapter({ ...deps(db), isGuided: async () => Promise.reject(new Error('db down')) })
+    expect((await adapter.upsert(record())).url).toBe(`${SITE}/software/id-1`)
+    expect(db.inserts.software_submissions[0]).toMatchObject({ badge_exempt: true })
+  })
+
+  it('a badge check that fails never loses the listing', async () => {
+    const db = fakeDb()
+    const adapter = createSaasrowAdapter({ ...deps(db), verifyBadge: async () => Promise.reject(new Error('site down')) })
+    expect((await adapter.upsert(record({ badgeVerified: true }))).url).toBe(`${SITE}/software/id-1`)
+  })
+
+  it('badgeVerified() records a badge found after the listing went live', async () => {
+    const db = fakeDb([{ id: 'live', url: 'https://acme.app' }])
+    const verifyBadge = vi.fn(async () => ({}))
+    const adapter = createSaasrowAdapter({ ...deps(db), verifyBadge })
+    await adapter.badgeVerified!({ origin: 'https://acme.app', url: `${SITE}/software/live`, record: record() })
+    expect(verifyBadge).toHaveBeenCalledWith({ id: 'live', url: 'https://acme.app' })
+    await adapter.badgeVerified!({ origin: 'https://gone.app', url: null, record: record({ origin: 'https://gone.app', url: 'https://gone.app/' }) })
+    expect(verifyBadge).toHaveBeenCalledTimes(1)
+  })
+
   it('flags adult sites instead of rejecting them', () => {
     expect(createSaasrowAdapter(deps(fakeDb())).policy?.adult).toBe('flag')
   })
@@ -252,13 +308,28 @@ describe('the engine with the saasrow adapter', () => {
     <link rel="icon" href="/favicon.png"></head><body><h1>Acme</h1>
     <p>${'Send invoices, track payments, chase late clients and export everything for your accountant. '.repeat(20)}</p></body></html>`
 
-  function engine(db: ReturnType<typeof fakeDb>) {
+  function engine(
+    db: ReturnType<typeof fakeDb>,
+    over: { page?: () => string; verifyBadge?: (row: { id: string; url: string }) => Promise<unknown>; badge?: boolean } = {},
+  ) {
+    const store = memoryStore()
     return createBulkSubmit({
-      adapter: createSaasrowAdapter({ db, site: SITE, fetchImage: async () => PNG, now: () => 1000, log: () => {} }),
-      store: memoryStore(),
+      // Wired as getBulk() wires it.
+      adapter: createSaasrowAdapter({
+        db,
+        site: SITE,
+        fetchImage: async () => PNG,
+        now: () => 1000,
+        log: () => {},
+        verifyBadge: over.verifyBadge,
+        isGuided: guidedBatches(store),
+      }),
+      store,
+      // The same badge option getBulk() passes.
+      badge: over.badge ? { url: `${SITE}/`, label: 'Listed on SaaSRow', html: (r) => guidedBadgeHtml(r, SITE), required: false } : undefined,
       fetcher: {
         check: async (u: string) => new URL(u),
-        page: async (u: string) => ({ url: u, status: 200, headers: { 'content-type': 'text/html' }, text: html, via: 'test' }),
+        page: async (u: string) => ({ url: u, status: 200, headers: { 'content-type': 'text/html' }, text: over.page?.() ?? html, via: 'test' }),
         json: async () => null,
       },
       screenshot: {
@@ -313,5 +384,76 @@ describe('the engine with the saasrow adapter', () => {
     await expect(bulk.submit('e1.example.com', { account: 'user:u1', ip: null })).rejects.toThrow(/daily limit of 3/)
     const admin = await bulk.submit(list, { account: 'admin:staff@example.com', ip: '203.0.113.11' })
     expect(admin.accepted).toBe(4)
+  })
+
+  /** Tick until the batch's one item satisfies `until`. */
+  async function settle(bulk: ReturnType<typeof engine>, batchId: string, until: (item: Record<string, any>) => boolean) {
+    for (let i = 0; i < 400; i++) {
+      await bulk.tick()
+      const s = await bulk.status(batchId)
+      if (s && until(s.items[0] as Record<string, any>)) return s as Record<string, any>
+      await new Promise((r) => setTimeout(r, 5))
+    }
+    throw new Error('did not settle')
+  }
+
+  it('guided: holds the listing for review, hands out the by-domain badge, publishes with the edits', async () => {
+    const db = fakeDb()
+    const verifyBadge = vi.fn(async () => ({}))
+    const bulk = engine(db, { badge: true, verifyBadge })
+    const { batchId } = await bulk.submit('acme.app', { ip: '203.0.113.12', review: true })
+    const held = await settle(bulk, batchId, (i) => i.awaiting === 'review')
+    expect(held.finished).toBe(false)
+    expect(db.inserts.software_submissions).toBeUndefined()
+    expect(held.guided.categories).toEqual([...BULK_CATEGORIES])
+    expect(held.guided.badge).toMatchObject({ required: false, host: 'saasrow.pwa.pit.world' })
+    expect(held.guided.badge.html).toContain(`href="${SITE}/for?site=acme.app"`)
+
+    // No badge on the page: not verified. Skipping publishes it under the free
+    // tier's rule (not exempt), which the database holds until the badge is found.
+    expect(await bulk.verifyBadge(batchId)).toMatchObject({ verified: false })
+    await bulk.review(batchId, { name: 'Acme Invoices', category: 'Marketing' })
+    const done = await settle(bulk, batchId, (i) => i.state === 'done')
+    expect(done.items[0].url).toBe(`${SITE}/software/id-1`)
+    expect(db.inserts.software_submissions[0]).toMatchObject({ title: 'Acme Invoices', category: 'Marketing', status: 'approved', badge_exempt: false, source: 'bulk' })
+    expect(db.inserts.software_submissions[0]).not.toHaveProperty('badge_verified_at')
+    expect(verifyBadge).not.toHaveBeenCalled()
+  })
+
+  it('a pasted list through the same engine is still published exempt', async () => {
+    const db = fakeDb()
+    const bulk = engine(db, { badge: true })
+    const { batchId } = await bulk.submit('acme.app', { ip: '203.0.113.14' })
+    await settle(bulk, batchId, (i) => i.state === 'done')
+    expect(db.inserts.software_submissions[0]).toMatchObject({ status: 'approved', badge_exempt: true })
+  })
+
+  it('guided: a badge on the homepage is verified and recorded on the new listing', async () => {
+    const db = fakeDb()
+    const verifyBadge = vi.fn(async () => ({}))
+    const withBadge = html.replace('</body>', `${guidedBadgeHtml({ origin: 'https://acme.app', url: 'https://acme.app/' }, SITE)}</body>`)
+    const bulk = engine(db, { badge: true, verifyBadge, page: () => withBadge })
+    const { batchId } = await bulk.submit('acme.app', { ip: '203.0.113.13', review: true })
+    await settle(bulk, batchId, (i) => i.awaiting === 'review')
+    expect(await bulk.verifyBadge(batchId)).toMatchObject({ verified: true })
+    await bulk.review(batchId)
+    await settle(bulk, batchId, (i) => i.state === 'done')
+    expect(verifyBadge).toHaveBeenCalledWith({ id: 'id-1', url: 'https://acme.app' })
+    expect(db.inserts.software_submissions[0]).toMatchObject({ status: 'approved', badge_exempt: false, badge_verified_at: new Date(1000).toISOString() })
+  })
+})
+
+describe('guidedBadgeHtml', () => {
+  it('is the by-domain badge the site checker accepts for that listing', async () => {
+    const { linksBack } = await import('@/lib/badgeShared')
+    const snippet = guidedBadgeHtml({ origin: 'https://www.acme.app', url: 'https://www.acme.app/pricing' }, `${SITE}/`)
+    expect(snippet).toContain(`href="${SITE}/for?site=acme.app"`)
+    expect(snippet).toContain(`src="${SITE}/for.svg?site=acme.app"`)
+    expect(linksBack(`<footer>${snippet}</footer>`, 'any-id', SITE, 'https://www.acme.app')).toBe(true)
+    expect(linksBack(`<footer>${snippet}</footer>`, 'any-id', SITE, 'https://other.app')).toBe(false)
+  })
+
+  it('falls back to a plain link when there is no record yet', () => {
+    expect(guidedBadgeHtml(null, SITE)).toBe(`<a href="${SITE}/">Listed on SaaSRow</a>`)
   })
 })

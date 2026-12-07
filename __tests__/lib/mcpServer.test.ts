@@ -184,13 +184,16 @@ describe('tools/list', () => {
       'my_karma',
       'redeem_credit_code',
       'redeem_karma_credit',
+      'review_listing',
       'rotate_webhook_secret',
       'search_products',
       'set_listing_images',
+      'share_links',
       'submit_domains',
       'test_webhook',
       'update_listing',
       'update_webhook',
+      'verify_badge',
       'webhook_deliveries',
     ])
     for (const tool of tools) expect(tool.inputSchema).toBeTruthy()

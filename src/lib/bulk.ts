@@ -22,12 +22,19 @@ import { authenticate } from './apiAuth'
 import { validateAdminToken } from './adminAuth'
 import { MEMBER_HEADER, readMemberCookie } from './memberSession'
 import { BULK_CATEGORIES, BULK_LIMITS, INDEXNOW_KEY } from './bulkShared'
+import { siteBadgeHtml, siteHost } from './badgeShared'
 
 // Bulk submit: paste many domains, each is validated, scanned, described,
 // screenshotted and published with no human review (@profullstack/bulk-submit).
 // The engine and its worker run in this process; the queue lives in Postgres
 // (schema bulk_submit, migration 20261202120000) and listings are ordinary
 // software_submissions rows written through the service-role client.
+//
+// The guided flow (one site: Website, Screenshot, Review, Badge, Live, on
+// /submit) is the same engine with `review: true`: the listing waits for its
+// submitter before publish, and the Badge step is the site's own badge
+// (src/lib/badge.ts). Like any free listing, a guided one is public only
+// while its site carries the badge.
 
 export { BULK_CATEGORIES, BULK_LIMITS, INDEXNOW_KEY }
 
@@ -144,12 +151,44 @@ export interface AdapterDeps {
   fetchImage?: (url: string) => Promise<Uint8Array | null>
   now?: () => number
   log?: (message: string) => void
+  /**
+   * Record a badge the guided flow found, the way every other badge is
+   * recorded. Default: checkBadge() in src/lib/badge.ts, which reads the site
+   * with the site's own rule (a link to the listing's page or the by-domain
+   * badge) and sets badge_verified_at.
+   */
+  verifyBadge?: (row: { id: string; url: string }) => Promise<unknown>
+  /**
+   * Whether a batch came from the guided flow (submitted with `review: true`).
+   * Those are ordinary free listings and follow the free tier's badge rule;
+   * pasted lists are published exempt, like a staff import. Default: never.
+   */
+  isGuided?: (batchId: string) => Promise<boolean>
 }
 
-async function findListing(db: Db, origin: string): Promise<{ id: string; status: string } | null> {
+/** isGuided() over the engine's queue: the batch's meta says whether it was submitted for review. */
+export function guidedBatches(store: Pick<Store, 'getBatch'>): (batchId: string) => Promise<boolean> {
+  return async (batchId) => {
+    const batch = (await store.getBatch(batchId)) as { meta?: { review?: boolean } } | null
+    return Boolean(batch?.meta?.review)
+  }
+}
+
+/**
+ * The snippet the guided flow's Badge step hands out: the by-domain badge
+ * (/for?site=<domain>), which exists before the listing does and is the same
+ * line the manage page gives. Without a record, a plain link to the site.
+ */
+export function guidedBadgeHtml(record: Pick<ListingRecord, 'url' | 'origin'> | null, site: string): string {
+  const base = site.replace(/\/+$/, '')
+  const host = record ? siteHost(listingUrlFor(record)) : null
+  return host ? siteBadgeHtml(host, base) : `<a href="${base}/">Listed on SaaSRow</a>`
+}
+
+async function findListing(db: Db, origin: string): Promise<{ id: string; status: string; url?: string } | null> {
   const variants = urlVariants(origin)
   if (!variants.length) return null
-  const { data, error } = await db.from('software_submissions').select('id, status').in('url', variants).limit(1)
+  const { data, error } = await db.from('software_submissions').select('id, status, url').in('url', variants).limit(1)
   if (error) throw new Error(`listing lookup failed: ${error.message}`)
   if (data?.length) return data[0]
   // Listed with a path (https://host/app): the site is listed all the same.
@@ -157,7 +196,7 @@ async function findListing(db: Db, origin: string): Promise<{ id: string; status
   for (const h of [host, `www.${host}`]) {
     const { data: deeper, error: e2 } = await db
       .from('software_submissions')
-      .select('id, status')
+      .select('id, status, url')
       .ilike('url', `https://${h}/%`)
       .limit(1)
     if (e2) throw new Error(`listing lookup failed: ${e2.message}`)
@@ -207,6 +246,22 @@ export function createSaasrowAdapter(deps: AdapterDeps): SiteAdapter {
   const now = deps.now ?? Date.now
   const log = deps.log ?? ((m: string) => console.log(`[bulk] ${m}`))
   const fetchImage = deps.fetchImage ?? fetchLogoBytes
+  const isGuided = deps.isGuided ?? (async () => false)
+  const verifyBadge =
+    deps.verifyBadge ??
+    (async (row: { id: string; url: string }) => {
+      const { checkBadge } = await import('./badge')
+      return checkBadge(row, { site })
+    })
+
+  /** Never throws: a listing is not lost because its badge could not be recorded. */
+  async function recordBadge(id: string, url: string): Promise<void> {
+    try {
+      await verifyBadge({ id, url })
+    } catch (err) {
+      log(`badge for ${url}: ${(err as Error).message}`)
+    }
+  }
 
   async function upload(bucket: string, path: string, bytes: Uint8Array, mime: string): Promise<boolean> {
     const { error } = await db.storage.from(bucket).upload(path, bytes, { contentType: mime, cacheControl: '86400', upsert: true })
@@ -264,6 +319,12 @@ export function createSaasrowAdapter(deps: AdapterDeps): SiteAdapter {
       const shotUrl = record.screenshots?.desktop?.url ?? null
       const shotPath = storagePathFromUrl(shotUrl, SCREENSHOT_BUCKET)
       const logo = await storeLogo(record.favicon, host)
+      // A pasted list is somebody else's sites, which cannot carry our badge:
+      // published like a staff import. A guided submission is the site's own
+      // free listing and follows the free tier's rule: the enforce_free_badge
+      // trigger holds it as 'badge_required' (hidden) until the badge is found.
+      const guided = await isGuided(record.batchId).catch(() => false)
+      const badgeNow = guided && record.badgeVerified === true
 
       const { data, error } = await db
         .from('software_submissions')
@@ -272,8 +333,10 @@ export function createSaasrowAdapter(deps: AdapterDeps): SiteAdapter {
           url,
           status: 'approved',
           tier: 'free',
-          // Somebody else's site cannot carry our badge: published like a staff import.
-          badge_exempt: true,
+          badge_exempt: !guided,
+          // Found by the Badge step a moment ago: public at once. The site's
+          // checker confirms it below, and keeps checking daily.
+          ...(badgeNow ? { badge_verified_at: new Date(now()).toISOString() } : {}),
           source: 'bulk',
           bulk_batch_id: record.batchId,
           management_token: randomUUID(),
@@ -304,8 +367,18 @@ export function createSaasrowAdapter(deps: AdapterDeps): SiteAdapter {
         })
         if (shotError) log(`screenshot row for ${host}: ${shotError.message}`)
       }
-      log(`published ${url} as ${id} (${fields.category}${logo ? '' : ', no logo'}${shotPath ? '' : ', no screenshot'})`)
+      // The guided flow found the badge before publish: have the site's own
+      // checker confirm and record it (badge_verified_at), now the id exists.
+      if (record.badgeVerified) await recordBadge(id, url)
+      const badgeNote = guided ? (badgeNow ? ', guided, badge' : ', guided, waiting for the badge') : ''
+      log(`published ${url} as ${id} (${fields.category}${logo ? '' : ', no logo'}${shotPath ? '' : ', no screenshot'}${badgeNote})`)
       return { url: `${site}/software/${id}` }
+    },
+
+    /** The badge was found after the listing went live (guided flow, verify_badge). */
+    async badgeVerified({ origin, record }) {
+      const listed = await findListing(db, record ? listingUrlFor(record) : origin)
+      if (listed) await recordBadge(listed.id, listed.url ?? (record ? listingUrlFor(record) : origin))
     },
   }
 }
@@ -414,9 +487,10 @@ export function bulkConfigured(): boolean {
 export function getBulk(): BulkSubmit {
   if (engine) return engine
   const site = siteUrl()
+  const store = makeStore()
   const raw = createBulkSubmit({
-    adapter: createSaasrowAdapter({ db: getSupabaseAdmin(), site }),
-    store: makeStore(),
+    adapter: createSaasrowAdapter({ db: getSupabaseAdmin(), site, isGuided: guidedBatches(store) }),
+    store,
     // House rule: c0mpute first, then OpenAI/Anthropic (whichever key is set).
     ai: createDefaultAi({
       c0mpute: (() => {
@@ -424,6 +498,10 @@ export function getBulk(): BulkSubmit {
         return { timeoutMs, stallMs: Math.min(timeoutMs, 90_000) }
       })(),
     }),
+    // The site's own badge, by domain. Not `required` here: that would turn
+    // away every pasted list. A guided listing still needs it to be public:
+    // the adapter publishes it under the free tier's rule (see upsert).
+    badge: { url: `${site}/`, label: 'Listed on SaaSRow', html: (record) => guidedBadgeHtml(record, site), required: false },
     indexNow: { key: env('INDEXNOW_KEY') || INDEXNOW_KEY, keyLocation: `${site}/${env('INDEXNOW_KEY') || INDEXNOW_KEY}.txt` },
     limits: {
       maxPerSubmit: BULK_LIMITS.maxPerSubmit,

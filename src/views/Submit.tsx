@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, FormEvent, ChangeEvent } from 'react'
+import { useState, useEffect, FormEvent, ChangeEvent, type ReactNode } from 'react'
 import { Header } from '../components/Header'
 import { Footer } from '../components/Footer'
 import { supabase } from '../lib/supabase'
@@ -51,7 +51,7 @@ const EMPTY_FORM = {
   alternatives: [] as string[],
 }
 
-export default function SubmitPage() {
+export default function SubmitPage({ guided }: { guided?: ReactNode } = {}) {
   const [step, setStep] = useState<'url' | 'review' | 'edit'>('url')
   const [urls, setUrls] = useState('')
   const [url, setUrl] = useState('')
@@ -579,6 +579,23 @@ export default function SubmitPage() {
               ? 'Review your submissions and edit if needed'
               : 'Review and edit the information before submitting'}
           </p>
+
+          {/* The guided flow (Website, Screenshot, Review, Badge, Live) is the way in for
+              one free listing. Paid accounts list through the form below, which
+              carries their tier. */}
+          {guided && step === 'url' && userTier === 'free' && (
+            <>
+              <div className="mb-8">{guided}</div>
+              <div id="form" className="text-center mb-8 scroll-mt-8">
+                <h2 className="text-white text-2xl font-bold font-ubuntu mb-2">Or use the full form</h2>
+                <p className="text-white/70 font-ubuntu">
+                  The form emails you a management link, so you can edit the listing later, and it is where Featured and
+                  Premium listings are submitted. Free listings sent this way are reviewed by a person first, and like every free
+                  listing they are public while your site shows the SaaSRow badge.
+                </p>
+              </div>
+            </>
+          )}
 
           {step === 'url' && (
             <p className="text-white/70 text-center font-ubuntu -mt-4 mb-8">

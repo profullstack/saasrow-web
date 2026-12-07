@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation'
 import SoftwareDetail from '@/views/SoftwareDetail'
 import JsonLd from '@/components/JsonLd'
 import { getSubmissionById, getPublicStorageUrl } from '@/lib/api'
-import { softwareApplicationLd, breadcrumbLd } from '@/lib/structuredData'
+import { softwareApplicationLd, breadcrumbLd, siteUrl } from '@/lib/structuredData'
 import AdultListing from '@/views/AdultListing'
 import { isAdultListing } from '@/lib/adult'
 import { ADULT_LABEL } from '@/lib/adultShared'
@@ -70,7 +70,7 @@ export default async function Page({ params }: RouteProps) {
     <>
       <JsonLd data={softwareApplicationLd(submission)} />
       <JsonLd data={breadcrumbLd(submission)} />
-      <SoftwareDetail initialSubmission={submission} />
+      <SoftwareDetail initialSubmission={submission} shareBase={siteUrl()} />
     </>
   )
 }
