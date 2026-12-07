@@ -350,3 +350,36 @@ test('webhooks needs a key', async () => {
     h.cleanup()
   }
 })
+
+test('listings images sends each file as base64 and prints the stored URLs', async () => {
+  const h = harness({
+    'POST /api/v1/listings/abc/images': () => [200, { data: { logo_url: 'https://s.test/logo.png', image_url: 'https://s.test/cover.jpg' } }],
+  })
+  try {
+    saveConfig({ apiKey: 'sr_stored' }, h.env)
+    const { writeFileSync } = await import('node:fs')
+    const logo = join(h.env.SAASROW_HOME, 'logo.png')
+    writeFileSync(logo, Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+    assert.equal(await h.run(['listings', 'images', 'abc', '--logo', logo]), 0)
+    assert.deepEqual(h.calls[0].body, { logo_base64: Buffer.from([0x89, 0x50, 0x4e, 0x47]).toString('base64') })
+    assert.equal(h.calls[0].headers.Authorization, 'Bearer sr_stored')
+    assert.match(h.out, /Logo:  https:\/\/s\.test\/logo\.png/)
+    assert.doesNotMatch(h.out, /Cover:/)
+  } finally {
+    h.cleanup()
+  }
+})
+
+test('listings images needs a file and reports one it cannot read', async () => {
+  const h = harness({})
+  try {
+    saveConfig({ apiKey: 'sr_stored' }, h.env)
+    assert.equal(await h.run(['listings', 'images', 'abc']), 2)
+    assert.match(h.err, /--logo file/)
+    assert.equal(await h.run(['listings', 'images', 'abc', '--cover', join(h.env.SAASROW_HOME, 'nope.jpg')]), 2)
+    assert.match(h.err, /Could not read .*nope\.jpg/)
+    assert.equal(h.calls.length, 0)
+  } finally {
+    h.cleanup()
+  }
+})

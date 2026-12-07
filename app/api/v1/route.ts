@@ -104,6 +104,13 @@ export function GET() {
           description:
             'The badge for one of your listings. A free listing is live only while its website links back to its SaaSRow page; Featured and Premium do not need it. Returns whether it is required and verified, the HTML and Markdown to paste, and what to do next. POST {id}/badge/check re-checks the site now.',
         },
+        images: {
+          url: `${base}/api/v1/listings/{id}/images`,
+          methods: ['POST'],
+          authentication: 'required',
+          description:
+            'Upload or replace the logo and cover image of one of your listings. Send multipart/form-data with a "logo" and/or "image" file, or JSON {"logo_base64", "image_base64"}. PNG, JPEG, WebP or GIF; logo up to 2 MB, cover image up to 5 MB. Returns the listing with its new logo_url and image_url.',
+        },
         keys: {
           url: `${base}/api/v1/keys`,
           methods: ['GET', 'POST'],

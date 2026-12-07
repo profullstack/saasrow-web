@@ -3,6 +3,7 @@
 // and a scripted prompt.
 
 import { hostname } from 'node:os'
+import { readFileSync } from 'node:fs'
 import { parseArgs, listFlag } from './args.mjs'
 import { createClient, ApiClientError, VERSION } from './client.mjs'
 import {
@@ -32,6 +33,7 @@ Listings (require login)
   listings get <id>
   listings create --name … --website … --description … [more flags]
   listings update <id> [flags]
+  listings images <id> [--logo file] [--cover file]   upload or replace the logo and cover image
   listings delete <id> [--yes]
   badge <id> [--check] [--light]            the badge a free listing needs on its site;
                                             --check re-checks the site now
@@ -318,6 +320,30 @@ async function listings({ client, positionals, flags, io }) {
       io.out(flags.json ? json(data) : listingSummary(data))
       return 0
     }
+    case 'images':
+    case 'image': {
+      const [id] = rest
+      const logo = typeof flags.logo === 'string' ? flags.logo : null
+      const cover = [flags.cover, flags.image].find((v) => typeof v === 'string') ?? null
+      if (!id || (!logo && !cover)) {
+        throw new UsageError('Usage: saasrow listings images <id> [--logo file] [--cover file]\nPNG, JPEG, WebP or GIF. Logo up to 2 MB, cover image up to 5 MB.')
+      }
+      const read = (file) => {
+        try {
+          return readFileSync(file).toString('base64')
+        } catch (e) {
+          throw new UsageError(`Could not read ${file}: ${e.code ?? e.message}`)
+        }
+      }
+      const body = {}
+      if (logo) body.logo_base64 = read(logo)
+      if (cover) body.image_base64 = read(cover)
+      const { data } = await client.post(`/api/v1/listings/${id}/images`, body)
+      if (flags.json) return io.out(json(data)), 0
+      if (logo) io.out(`Logo:  ${data.logo_url}\n`)
+      if (cover) io.out(`Cover: ${data.image_url}\n`)
+      return 0
+    }
     case 'delete':
     case 'rm': {
       const [id] = rest
@@ -329,7 +355,7 @@ async function listings({ client, positionals, flags, io }) {
       return 0
     }
     default:
-      throw new UsageError(`Unknown listings command "${sub}". Try: list, get, create, update, delete.`)
+      throw new UsageError(`Unknown listings command "${sub}". Try: list, get, create, update, images, delete.`)
   }
 }
 

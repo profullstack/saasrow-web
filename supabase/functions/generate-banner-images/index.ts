@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.76.1";
+import { isInternalUrl, publicStorageUrl } from "../_shared/listingAssets.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -118,7 +119,14 @@ Deno.serve(async (req: Request) => {
           .from('news-banners')
           .getPublicUrl(fileName);
 
-        imageUrls.push(publicUrl);
+        // getPublicUrl uses SUPABASE_URL, which inside this container is the
+        // Docker-internal gateway. Return the public host, or nothing.
+        const shareable = publicStorageUrl(publicUrl, Deno.env.get('SUPABASE_PUBLIC_URL') ?? Deno.env.get('API_EXTERNAL_URL'));
+        if (isInternalUrl(shareable)) {
+          console.error('No public storage URL for banner (set SUPABASE_PUBLIC_URL):', fileName);
+          continue;
+        }
+        imageUrls.push(shareable);
       }
     }
 

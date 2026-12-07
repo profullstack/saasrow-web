@@ -53,6 +53,7 @@ saasrow listings create \
 saasrow listings list
 saasrow listings get <id>
 saasrow listings update <id> --description "…"
+saasrow listings images <id> --logo logo.png --cover cover.jpg   # PNG, JPEG, WebP or GIF; 2 MB / 5 MB
 saasrow listings delete <id>
 saasrow badge <id>            # the badge a free listing needs on its site
 saasrow badge <id> --check    # re-check the site now; exit 1 while it is missing
