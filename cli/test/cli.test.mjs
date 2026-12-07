@@ -383,3 +383,38 @@ test('listings images needs a file and reports one it cannot read', async () => 
     h.cleanup()
   }
 })
+
+// saasrow.com answers 308 to the site's current host. fetch drops the
+// Authorization header across hosts, so the client follows the redirect itself.
+function redirectingFetch(location) {
+  const seen = []
+  const fetch = async (url, init = {}) => {
+    const u = new URL(url)
+    seen.push({ host: u.host, auth: init.headers?.Authorization ?? null, redirect: init.redirect, method: init.method, body: init.body })
+    if (u.host === 'www.saasrow.com') return new Response(null, { status: 308, headers: { location: location(u) } })
+    return new Response(JSON.stringify({ data: { email: 'me@example.com', listings: 1, keys: 1 } }), { status: 200 })
+  }
+  return { fetch, seen }
+}
+
+test('the API key survives the redirect from saasrow.com to the current host', async () => {
+  const { createClient } = await import('../src/client.mjs')
+  const { fetch, seen } = redirectingFetch((u) => `https://saasrow.pwa.pit.world${u.pathname}`)
+  const client = createClient({ baseUrl: 'https://www.saasrow.com', apiKey: 'sr_key', fetch })
+  await client.post('/api/v1/listings/abc/images', { logo_base64: 'iVBO' })
+  assert.deepEqual(seen.map((s) => [s.host, s.auth, s.redirect, s.method]), [
+    ['www.saasrow.com', 'Bearer sr_key', 'manual', 'POST'],
+    ['saasrow.pwa.pit.world', 'Bearer sr_key', 'manual', 'POST'],
+  ])
+  assert.equal(seen[1].body, JSON.stringify({ logo_base64: 'iVBO' }))
+})
+
+test('the API key is never sent to a redirect target that is not a SaaSRow host', async () => {
+  const { createClient, ApiClientError } = await import('../src/client.mjs')
+  for (const target of ['https://evil.example/api/v1/me', 'http://saasrow.pwa.pit.world/api/v1/me']) {
+    const { fetch, seen } = redirectingFetch(() => target)
+    const client = createClient({ baseUrl: 'https://www.saasrow.com', apiKey: 'sr_key', fetch })
+    await assert.rejects(() => client.get('/api/v1/me'), (e) => e instanceof ApiClientError && /not a SaaSRow host/.test(e.message))
+    assert.equal(seen.length, 1)
+  }
+})
