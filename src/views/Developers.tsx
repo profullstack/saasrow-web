@@ -125,7 +125,13 @@ saasrow listings list`}</Code>
             <p>
               A listing submitted this way is exactly what the website&apos;s submit form produces:
               it is reviewed before it appears, it is free, and it gets the same management page
-              and dofollow link.
+              and dofollow link. Listing a commercial product is what the directory is for; the{' '}
+              <A href="/terms">terms</A> say so.
+            </p>
+            <p>
+              To set or replace the logo and cover image:{' '}
+              <span className="font-mono text-white">saasrow listings images &lt;id&gt; --logo logo.png --cover cover.jpg</span>.
+              The same upload is on the management page.
             </p>
           </Section>
 
@@ -209,6 +215,7 @@ claude mcp add --transport http saasrow ${siteUrl}/api/mcp \\
                   <Row method="write" path="get_badge" what="The badge a free listing needs on its site: state, HTML, Markdown." />
                   <Row method="write" path="check_badge" what="Re-check the site for the badge now." />
                   <Row method="write" path="update_listing" what="Change any subset of fields." />
+                  <Row method="write" path="set_listing_images" what="Upload or replace the logo and cover image (base64)." />
                   <Row method="write" path="delete_listing" what="Permanent." />
                 </tbody>
               </table>
@@ -234,6 +241,7 @@ claude mcp add --transport http saasrow ${siteUrl}/api/mcp \\
                   <Row method="GET PATCH DELETE" path="/api/v1/listings/{id}" what="One of yours." />
                   <Row method="GET" path="/api/v1/listings/{id}/badge" what="The badge a free listing needs on its site, and whether it is verified." />
                   <Row method="POST" path="/api/v1/listings/{id}/badge/check" what="Re-check the site for the badge now." />
+                  <Row method="POST" path="/api/v1/listings/{id}/images" what="Upload or replace the logo and cover image: multipart files named logo and image. PNG, JPEG, WebP or GIF; logo up to 2 MB, cover up to 5 MB." />
                   <Row method="GET POST" path="/api/v1/keys" what="List keys (prefix only); create one, returned once." />
                   <Row method="PATCH DELETE" path="/api/v1/keys/{id}" what="Rename; revoke." />
                   <Row method="POST" path="/api/v1/auth/cli" what="{ email } → we email a code." />
@@ -315,9 +323,17 @@ claude mcp add --transport http saasrow ${siteUrl}/api/mcp \\
               shows all of them.
             </p>
             <p>
-              Listings created through the API are free, reviewed like any other submission, and
-              renewable from the management page. Upgrading to a featured tier still happens on the{' '}
-              <A href="/featured">pricing page</A>.
+              Listings created through the API are free and reviewed like any other submission.
+              A free listing costs nothing, and there is nothing to renew: free listings stopped
+              expiring after 90 days on 25 November 2026. The one condition is the badge. A free
+              listing is public while your site links back to its SaaSRow page; we check every
+              day, and if the link goes missing you get an email and three days to put it back
+              before the listing is hidden. Putting the link back makes it public again.
+            </p>
+            <p>
+              If you would rather not carry the badge, Featured is $2 once and Premium is $5 for
+              30 days, $20 for 365 days or $199 once. None of them renews or charges again on its
+              own. Payment is through CoinPay on the <A href="/featured">pricing page</A>.
             </p>
           </Section>
 
