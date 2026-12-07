@@ -5,6 +5,12 @@ import { siteUrl } from '@/lib/structuredData'
 // POST /api/submit/bulk            { "domains": "..." } (or text/plain, or a form field) -> 202 { batchId, ... }
 // GET  /api/submit/bulk/{batchId}  progress as JSON; ?stream=1 (or Accept: text/event-stream) for SSE
 // The paste page is /submit/bulk; GET on the bare path redirects there.
+//
+// The guided flow (one site, on /submit):
+// POST /api/submit/bulk                   { "url": "...", "review": true } -> the listing waits for its submitter
+// POST /api/submit/bulk/{batchId}/review  edits or {} -> publish
+// POST /api/submit/bulk/{batchId}/badge   look for the SaaSRow badge on the site's homepage
+// GET  /api/submit/bulk/guided            redirects to /submit, where the flow lives
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
@@ -17,9 +23,9 @@ const handlers = () =>
   }))
 
 export async function GET(req: Request) {
-  if (new URL(req.url).pathname.replace(/\/$/, '') === '/api/submit/bulk') {
-    return new Response(null, { status: 307, headers: { location: '/submit/bulk' } })
-  }
+  const path = new URL(req.url).pathname.replace(/\/$/, '')
+  if (path === '/api/submit/bulk') return new Response(null, { status: 307, headers: { location: '/submit/bulk' } })
+  if (path === '/api/submit/bulk/guided') return new Response(null, { status: 307, headers: { location: '/submit' } })
   return handlers().GET(req)
 }
 

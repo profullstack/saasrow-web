@@ -1,5 +1,5 @@
 {
-  "version": "1.5.0",
+  "version": "1.6.0",
   "type": "module",
   "name": "anima-project",
   "description": "A Next.js project using Supabase",
@@ -17,7 +17,7 @@
   "dependencies": {
     "@netlify/plugin-nextjs": "^5.16.4",
     "@profullstack/affiliates": "^0.3.0",
-    "@profullstack/bulk-submit": "^0.1.0",
+    "@profullstack/bulk-submit": "^0.2.0",
     "@profullstack/coinpay-onboard": "^0.5.1",
     "@profullstack/footer": "latest",
     "@profullstack/form-guard": "^0.2.2",

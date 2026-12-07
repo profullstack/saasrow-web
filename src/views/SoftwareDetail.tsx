@@ -16,7 +16,8 @@ import { RelatedSoftware } from '../components/RelatedSoftware'
 import { BookmarkButton } from '../components/BookmarkButton'
 import { callFn } from '@/lib/clientApi'
 import { castVote, loadMyVote, recordShare } from '@/lib/communityClient'
-import type { ShareNetwork } from '@/lib/karmaRules'
+import { ShareRow } from '../components/ShareRow'
+import { KARMA_NETWORK, listingShareLinks } from '@/lib/shareShared'
 import { EarnKarmaNudge } from '../components/EarnKarmaNudge'
 import { trackEvent, analyticsEvents } from '../lib/analytics'
 import StorageImage from '../components/StorageImage'
@@ -44,9 +45,11 @@ interface Submission {
 
 interface SoftwareDetailPageProps {
   initialSubmission?: Submission | null
+  /** The public site URL the share links point at (the server page passes siteUrl()). */
+  shareBase?: string
 }
 
-export default function SoftwareDetailPage({ initialSubmission }: SoftwareDetailPageProps = {}) {
+export default function SoftwareDetailPage({ initialSubmission, shareBase }: SoftwareDetailPageProps = {}) {
   const params = useParams<{ id: string }>()
   const id = params?.id ?? initialSubmission?.id
   const [submission, setSubmission] = useState<Submission | null>(initialSubmission ?? null)
@@ -196,21 +199,11 @@ export default function SoftwareDetailPage({ initialSubmission }: SoftwareDetail
     }
   }
 
-  // The network buttons: count and pay the share, then open the network's composer.
-  const shareTo = (network: Exclude<ShareNetwork, 'copy'>) => {
-    if (!submission) return
-    const shareUrl = `${window.location.origin}/software/${submission.id}?ref=${network}`
-    const text = `${submission.title} on SaaSRow`
-    const u = encodeURIComponent(shareUrl)
-    const t = encodeURIComponent(text)
-    const intents: Record<typeof network, string> = {
-      x: `https://x.com/intent/post?text=${t}&url=${u}`,
-      bluesky: `https://bsky.app/intent/compose?text=${encodeURIComponent(`${text} ${shareUrl}`)}`,
-      linkedin: `https://www.linkedin.com/sharing/share-offsite/?url=${u}`,
-      reddit: `https://www.reddit.com/submit?url=${u}&title=${t}`,
-      hn: `https://news.ycombinator.com/submitlink?u=${u}&t=${t}`,
-    }
-    window.open(intents[network], '_blank', 'noopener,noreferrer')
+  // The network links open on their own (plain <a>, no JavaScript needed); this
+  // counts the share, and pays karma on the networks that earn it.
+  const countShare = (id: string) => {
+    const network = KARMA_NETWORK[id]
+    if (!submission || !network) return
     recordShare(submission.id, network).then((r) => {
       if (r.shareCount !== undefined) {
         setShareCount(r.shareCount)
@@ -428,24 +421,7 @@ export default function SoftwareDetailPage({ initialSubmission }: SoftwareDetail
                   </button>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 mt-4">
-                  <span className="text-white/60 text-sm font-ubuntu mr-1">Share on</span>
-                  {([
-                    ['x', 'X'],
-                    ['bluesky', 'Bluesky'],
-                    ['linkedin', 'LinkedIn'],
-                    ['reddit', 'Reddit'],
-                    ['hn', 'Hacker News'],
-                  ] as const).map(([network, label]) => (
-                    <button
-                      key={network}
-                      onClick={() => shareTo(network)}
-                      className="px-3 py-1.5 rounded-full bg-[#3a3a3a] text-white/90 text-sm font-ubuntu hover:bg-[#4a4a4a] transition-colors"
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
+                <ShareRow links={listingShareLinks(submission, shareBase)} onShare={countShare} />
 
                 <EarnKarmaNudge />
               </div>

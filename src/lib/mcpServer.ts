@@ -41,7 +41,7 @@ import { createInviteFor, inviteOverview, redeemCreditCode } from './credits'
 import { siteOriginFrom } from './inviteRules'
 import { WebhookError } from '@profullstack/webhooks'
 import { getHooks, WEBHOOK_EVENT_HELP, WEBHOOK_EVENT_TYPES } from './webhooks/hub'
-import { TOOL_SCHEMAS as BULK_SCHEMAS } from '@profullstack/bulk-submit/mcp'
+import { TOOL_SCHEMAS } from '@profullstack/bulk-submit/mcp'
 
 const SITE_ORIGIN = 'https://saasrow.pwa.pit.world'
 const mcpOrigin = (ctx: McpContext) => (ctx.request ? siteOriginFrom(ctx.request.headers) : SITE_ORIGIN)
@@ -378,6 +378,12 @@ export const WRITE_TOOLS = [
  * no API key the caller's address gets the anonymous daily cap, with one the
  * account gets the member cap.
  */
+// The package's typings (0.2.0) name only the first two schemas; all five are exported.
+const BULK_SCHEMAS = TOOL_SCHEMAS as Record<
+  'submit_domains' | 'batch_status' | 'review_listing' | 'verify_badge' | 'share_links',
+  object
+>
+
 export const BULK_TOOLS = [
   {
     name: 'submit_domains',
@@ -390,6 +396,24 @@ export const BULK_TOOLS = [
     description:
       'Progress of a submit_domains batch: per domain, which of validate / scan / enrich / publish passed, the listing URL once published, and why anything was rejected.',
     inputSchema: BULK_SCHEMAS.batch_status,
+  },
+  {
+    name: 'review_listing',
+    description:
+      'Publish a listing that was submitted with submit_domains and review: true, with optional edits to its name, descriptions, category and tags (plain text, no links). batch_status with full: true shows the generated text first. A held listing publishes itself as written after 30 minutes.',
+    inputSchema: BULK_SCHEMAS.review_listing,
+  },
+  {
+    name: 'verify_badge',
+    description:
+      "Check that a submitted site's homepage carries the SaaSRow badge (a link back to SaaSRow) and record it on the listing. Returns the HTML snippet to add when it is missing. Optional for these listings.",
+    inputSchema: BULK_SCHEMAS.verify_badge,
+  },
+  {
+    name: 'share_links',
+    description:
+      'Links that open a ready-to-post share of a SaaSRow listing on X, Bluesky, W3BS Social, Mastodon, LinkedIn, Reddit, Hacker News, Threads, Facebook, Telegram, WhatsApp and email. Nothing is posted.',
+    inputSchema: BULK_SCHEMAS.share_links,
   },
 ] as const
 
@@ -427,7 +451,10 @@ async function callTool(name: string, args: Record<string, unknown>, ctx: McpCon
 
   switch (name) {
     case 'submit_domains':
-    case 'batch_status': {
+    case 'batch_status':
+    case 'review_listing':
+    case 'verify_badge':
+    case 'share_links': {
       const { callBulkTool } = await import('./bulkMcp')
       return callBulkTool(name, args, ctx)
     }
