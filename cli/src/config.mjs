@@ -12,7 +12,9 @@ import { mkdirSync, readFileSync, writeFileSync, unlinkSync, existsSync } from '
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-export const DEFAULT_API_URL = 'https://www.saasrow.com'
+// The host the site answers on. saasrow.com and www.saasrow.com redirect here,
+// and the client follows that redirect itself so the key survives it.
+export const DEFAULT_API_URL = 'https://saasrow.pwa.pit.world'
 
 export function configPath(env = process.env) {
   if (env.SAASROW_CONFIG) return env.SAASROW_CONFIG

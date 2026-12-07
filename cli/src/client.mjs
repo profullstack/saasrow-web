@@ -25,6 +25,13 @@ function extractMessage(body, status, statusText) {
   return statusText ? `${status} ${statusText}` : `Request failed with status ${status}`
 }
 
+/** Hosts the API key may follow a redirect to. */
+export const SAASROW_HOSTS = ['saasrow.com', 'www.saasrow.com', 'saasrow.pwa.pit.world']
+
+export function isSaasrowHost(hostname) {
+  return SAASROW_HOSTS.includes(String(hostname).toLowerCase())
+}
+
 export function createClient({ baseUrl, apiKey = null, fetch = globalThis.fetch }) {
   async function request(method, path, { body, query, auth = true } = {}) {
     const url = new URL(path, `${baseUrl}/`)
@@ -35,20 +42,33 @@ export function createClient({ baseUrl, apiKey = null, fetch = globalThis.fetch 
     }
     const headers = {
       Accept: 'application/json',
-      'User-Agent': `saasrow-cli/${VERSION} (+https://www.saasrow.com)`,
+      'User-Agent': `saasrow-cli/${VERSION} (+https://saasrow.pwa.pit.world)`,
     }
     if (auth && apiKey) headers.Authorization = `Bearer ${apiKey}`
     if (body !== undefined) headers['Content-Type'] = 'application/json'
 
+    // Redirects are followed by hand. fetch drops the Authorization header
+    // when a redirect crosses to another host, and saasrow.com answers 308 to
+    // the site's current host, so every command that needs the key failed
+    // with "Authentication required". The key is re-sent only to a SaaSRow
+    // host; any other redirect target is refused.
+    const payload = body === undefined ? undefined : JSON.stringify(body)
     let res
-    try {
-      res = await fetch(url, {
-        method,
-        headers,
-        body: body === undefined ? undefined : JSON.stringify(body),
-      })
-    } catch (err) {
-      throw new ApiClientError(0, `Could not reach ${url.origin}: ${err.message}`)
+    let target = url
+    for (let hop = 0; ; hop++) {
+      try {
+        res = await fetch(target, { method, headers, body: payload, redirect: 'manual' })
+      } catch (err) {
+        throw new ApiClientError(0, `Could not reach ${target.origin}: ${err.message}`)
+      }
+      const location = res.status >= 300 && res.status < 400 ? res.headers.get('location') : null
+      if (!location) break
+      const next = new URL(location, target)
+      if (hop >= 3) throw new ApiClientError(0, `Too many redirects from ${url.origin}`)
+      if (next.protocol !== 'https:' || !(next.host === url.host || isSaasrowHost(next.hostname))) {
+        throw new ApiClientError(0, `${target.origin} redirected to ${next.origin}, which is not a SaaSRow host. Nothing was sent there.`)
+      }
+      target = next
     }
 
     const text = await res.text()

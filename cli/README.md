@@ -80,7 +80,7 @@ The same keys work for the REST API (`Authorization: Bearer …`) and the MCP
 server:
 
 ```bash
-claude mcp add --transport http saasrow https://www.saasrow.com/api/mcp \
+claude mcp add --transport http saasrow https://saasrow.pwa.pit.world/api/mcp \
   --header "Authorization: Bearer sr_…"
 ```
 
@@ -147,4 +147,4 @@ Exit codes: `0` success, `1` the server said no, `2` usage error.
 | Key from the environment | `SAASROW_API_KEY=sr_…` |
 | Different server | `--api-url https://…` or `SAASROW_API_URL` |
 
-The API itself is documented at <https://www.saasrow.com/api/v1>.
+The API itself is documented at <https://saasrow.pwa.pit.world/api/v1>.
