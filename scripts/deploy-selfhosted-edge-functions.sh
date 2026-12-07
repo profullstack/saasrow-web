@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Sync the shared listing-asset edge code into the self-hosted Supabase runtime.
-# The main app deploy does not update this mounted function bundle.
+# Sync the edge functions listed in FILES into the self-hosted Supabase runtime.
+# The main app deploy does not update this mounted function bundle. A function
+# that is not listed here still has to be copied by hand.
 set -euo pipefail
 
 APP_DIR=${SAASROW_APP_DIR:-/home/anthony/www/saasrow.com/app}
@@ -15,6 +16,9 @@ FILES=(
   "supabase/functions/_shared/listingAssets.ts"
   "supabase/functions/complete-listing/index.ts"
   "supabase/functions/capture-screenshots/index.ts"
+  "supabase/functions/generate-banner-images/index.ts"
+  "supabase/functions/_shared/renewalRetired.ts"
+  "supabase/functions/renew-listing/index.ts"
 )
 changed=0
 for file in "${FILES[@]}"; do
@@ -24,7 +28,7 @@ for file in "${FILES[@]}"; do
   if [ "$local_hash" != "$remote_hash" ]; then changed=1; fi
 done
 if [ "$changed" -eq 0 ]; then
-  echo "listing-asset edge functions already match $TARGET"
+  echo "edge functions already match $TARGET"
   exit 0
 fi
 
@@ -35,18 +39,30 @@ umask 077
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
 
+# A file that is new in this revision has nothing to back up; it is noted so a
+# rollback takes it out again instead of leaving half a change behind.
+NEW_FILES=()
 for file in "${FILES[@]}"; do
   mkdir -p "$BACKUP_DIR/$(dirname "$file")"
   remote_file=${file#supabase/functions/}
-  docker cp "$CONTAINER:$REMOTE_ROOT/$remote_file" "$BACKUP_DIR/$file"
+  if docker exec "$CONTAINER" test -e "$REMOTE_ROOT/$remote_file"; then
+    docker cp "$CONTAINER:$REMOTE_ROOT/$remote_file" "$BACKUP_DIR/$file"
+  else
+    NEW_FILES+=("$file")
+  fi
 done
 
 rollback() {
   local file
   for file in "${FILES[@]}"; do
     remote_file=${file#supabase/functions/}
-    docker cp "$BACKUP_DIR/$file" "$CONTAINER:$REMOTE_ROOT/$remote_file.riotcoder-rollback"
-    docker exec "$CONTAINER" sh -ceu "mv '$REMOTE_ROOT/$remote_file.riotcoder-rollback' '$REMOTE_ROOT/$remote_file'"
+    if [ -e "$BACKUP_DIR/$file" ]; then
+      docker cp "$BACKUP_DIR/$file" "$CONTAINER:$REMOTE_ROOT/$remote_file.riotcoder-rollback"
+      docker exec "$CONTAINER" sh -ceu "mv '$REMOTE_ROOT/$remote_file.riotcoder-rollback' '$REMOTE_ROOT/$remote_file'"
+    else
+      # Moved aside, not deleted.
+      docker exec "$CONTAINER" sh -ceu "[ ! -e '$REMOTE_ROOT/$remote_file' ] || mv '$REMOTE_ROOT/$remote_file' '$REMOTE_ROOT/$remote_file.rolled-back-$STAMP'"
+    fi
   done
   docker restart "$CONTAINER" >/dev/null
 }
@@ -74,4 +90,4 @@ if [ "$(docker inspect --format '{{.State.Status}}' "$CONTAINER")" != running ];
   exit 1
 fi
 
-echo "deployed listing-asset functions for $TARGET; backup=$BACKUP_DIR"
+echo "deployed edge functions for $TARGET; backup=$BACKUP_DIR; new files: ${NEW_FILES[*]:-none}"
