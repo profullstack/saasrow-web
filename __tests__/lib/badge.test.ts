@@ -85,7 +85,42 @@ describe('the by-domain badge', () => {
     expect(linksBack('<a href="https://saasrow.com/for?site=notacme.test">x</a>', ID, SITE, url)).toBe(false)
     expect(linksBack('<a href="https://evil.test/for?site=acme.test">x</a>', ID, SITE, url)).toBe(false)
     expect(linksBack('<a href="https://saasrow.com/for?site=acme.test">x</a>', ID, SITE)).toBe(false)
-    expect(linksBack('<img src="https://saasrow.com/for.svg?site=acme.test">', ID, SITE, url)).toBe(false)
+    expect(linksBack('<img src="https://saasrow.com/for.svg?site=other.test">', ID, SITE, url)).toBe(false)
+    expect(linksBack('<a href="https://saasrow.com/for?site=test">x</a>', ID, SITE, url)).toBe(false)
+  })
+
+  it('counts the badge image itself, whatever the link around it points at', () => {
+    const img = '<a href="https://saasrow.pwa.pit.world/" target="_blank"><img alt="SaaSRow" src="https://saasrow.pwa.pit.world/for.svg?site=acme.test"/></a>'
+    expect(linksBack(img, ID, SITE, url)).toBe(true)
+    expect(linksBack(`<img src="https://saasrow.com/software/${ID}/badge.svg?theme=light">`, ID, SITE)).toBe(true)
+    expect(linksBack('<img src="https://saasrow.com/software/9a9e34fc-3a92-4293-b15e-f391e4721a30/badge.svg">', ID, SITE)).toBe(false)
+  })
+
+  it('accepts a badge naming a subdomain or the parent domain of the listing', () => {
+    expect(linksBack('<a href="https://saasrow.pwa.pit.world/for?site=tools.acme.test">x</a>', ID, SITE, url)).toBe(true)
+    expect(linksBack('<a href="https://saasrow.pwa.pit.world/for?site=acme.test">x</a>', ID, SITE, 'https://tools.acme.test')).toBe(true)
+  })
+})
+
+describe('links a browser follows but plain markup does not spell out', () => {
+  const url = 'https://acme.test'
+
+  it("reads a link out of a framework's serialised payload", () => {
+    const flight = `<script>self.__next_f.push([1,"{\\"href\\":\\"https://saasrow.pwa.pit.world/for?site=acme.test\\",\\"src\\":\\"https://saasrow.pwa.pit.world/for.svg?site=acme.test\\"}"])</script>`
+    expect(flight).toContain('\\"href\\":\\"https://saasrow')
+    expect(linksBack(flight, ID, SITE, url)).toBe(true)
+    expect(linksBack(`<script>x("{\\"href\\":\\"https:\\/\\/saasrow.com\\/software\\/${ID}\\"}")</script>`, ID, SITE)).toBe(true)
+  })
+
+  it("follows the site's own redirect to the listing", () => {
+    const away = `<a href="/api/exits/away?to=https%3A%2F%2Fwww.saasrow.com%2Fsoftware%2F${ID}&amp;from=%2F" rel="nofollow">SaaSRow</a>`
+    expect(linksBack(away, ID, SITE)).toBe(true)
+    expect(linksBack(away, '9a9e34fc-3a92-4293-b15e-f391e4721a30', SITE)).toBe(false)
+  })
+
+  it('does not count a URL that is in no link: JSON-LD sameAs, a UTM echo', () => {
+    expect(linksBack(`<script type="application/ld+json">{"sameAs":["https://saasrow.pwa.pit.world/software/${ID}"]}</script>`, ID, SITE, url)).toBe(false)
+    expect(linksBack('<a href="/?utm_source=saasrow.com&amp;utm_medium=directory">Home</a>', ID, SITE, url)).toBe(false)
   })
 
   it('reads a domain out of whatever a site passes', () => {
