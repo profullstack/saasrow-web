@@ -135,15 +135,44 @@ export function siteBadgeHtml(site: string, siteUrl: string): string {
 
 const reEscape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
+/** One site, or a subdomain of the other: keynou.com carries the badge for tools.keynou.com. */
+function sameSite(a: string | null, b: string | null): boolean {
+  if (!a || !b) return false
+  if (a === b) return true
+  const [short, long] = a.length < b.length ? [a, b] : [b, a]
+  return short.includes('.') && long.endsWith(`.${short}`)
+}
+
+/** Markup as a framework serialises it into a script (`\"href\":\"https:\/\/...&x\"`), read as plain markup. */
+const unescapeMarkup = (html: string) =>
+  html.replace(/\\u0026/gi, '&').replace(/\\u003d/gi, '=').replace(/\\"/g, '"').replace(/\\\//g, '/')
+
+const decoded = (v: string) => {
+  try {
+    return decodeURIComponent(v)
+  } catch {
+    return v // not cleanly percent-encoded: compare it as written
+  }
+}
+
 /**
- * Does this HTML link to the listing's SaaSRow page? Two forms count, on any
- * of our hosts:
+ * Does this HTML link to the listing's SaaSRow page? These count, on any of
+ * our hosts:
  *
- *   /software/<id>                  the listing's page (a plain text link is as good as the badge)
- *   /for?site=<the site's domain>   the by-domain badge, as a shared footer writes it
+ *   href  /software/<id>                 the listing's page (a plain text link is as good as the badge)
+ *   href  /for?site=<the site's domain>  the by-domain badge, as a shared footer writes it
+ *   src   /for.svg?site=<domain>         the badge image itself, whatever it links to
+ *   src   /software/<id>/badge.svg
  *
- * The by-domain form only counts when the domain it names is the listing's own
- * (`listingUrl`): a page cannot verify by pointing at somebody else's.
+ * An href may reach us through the site's own redirect
+ * (`/out?to=https%3A%2F%2Fsaasrow.com%2Fsoftware%2F<id>`), and either
+ * attribute may sit in a framework's serialised payload (`\"href\":\"...\"`)
+ * instead of rendered markup. A URL that is in no href or src (a JSON-LD
+ * sameAs, plain text) is not a link and does not count.
+ *
+ * The by-domain forms only count when the domain they name is the listing's
+ * own (`listingUrl`), or its parent or subdomain: a page cannot verify by
+ * pointing at somebody else's.
  */
 export function linksBack(html: string | null | undefined, id: string, siteUrl?: string, listingUrl?: string | null): boolean {
   if (!html || !id) return false
@@ -156,20 +185,30 @@ export function linksBack(html: string | null | undefined, id: string, siteUrl?:
     }
   }
   const h = [...hosts].map(reEscape).join('|')
-  const origin = `href\\s*=\\s*["']?(?:https?:)?//(?:www\\.)?(?:${h})`
-  if (new RegExp(`${origin}/software/${reEscape(id)}(?:[/?#"'\\s>]|$)`, 'i').test(html)) return true
-
+  const base = `(?:https?:)?//(?:www\\.)?(?:${h})`
+  const ours = new RegExp(h, 'i')
+  const page = new RegExp(`${base}/software/${reEscape(id)}(?:[/?#&]|$)`, 'i')
+  const image = new RegExp(`${base}/software/${reEscape(id)}/badge\\.svg(?:[?#&]|$)`, 'i')
   const own = siteHost(listingUrl)
-  if (!own) return false
-  const bySite = new RegExp(`${origin}/for\\?(?:[^"'\\s>]*?(?:&amp;|&))?site=([^"'\\s>&]+)`, 'gi')
-  for (const m of html.matchAll(bySite)) {
-    let value = m[1]
-    try {
-      value = decodeURIComponent(value)
-    } catch {
-      // not cleanly percent-encoded: compare it as written
+  const namesOwn = (value: string, path: string) => {
+    if (!own) return false
+    const bySite = new RegExp(`${base}/${path}\\?(?:.*?(?:&amp;|&))?site=([^&#]+)`, 'gi')
+    for (const m of value.matchAll(bySite)) if (sameSite(siteHost(decoded(m[1])), own)) return true
+    return false
+  }
+
+  const attrs = /\b(href|src)["']?\s*[=:]\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+))/gi
+  for (const m of unescapeMarkup(html).matchAll(attrs)) {
+    const value = (m[2] ?? m[3] ?? m[4] ?? '').trim()
+    if (!ours.test(value)) continue
+    if (m[1].toLowerCase() === 'src') {
+      if (image.test(value) || namesOwn(value, 'for\\.svg')) return true
+      continue
     }
-    if (siteHost(value) === own) return true
+    // As written, then as the target a redirect on their own site carries.
+    for (const v of /%2f/i.test(value) ? [value, decoded(value)] : [value]) {
+      if (page.test(v) || namesOwn(v, 'for')) return true
+    }
   }
   return false
 }
