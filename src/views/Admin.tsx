@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { Header } from '../components/Header'
 import { Footer } from '../components/Footer'
 import { Alert } from '../components/Alert'
@@ -114,6 +114,14 @@ interface AnalyticsData {
   }>
 }
 
+/** Waiting for the SaaSRow badge, reviewed or not. */
+const needsBadge = (s: { status: string }) => s.status === 'unverified' || s.status === 'badge_required'
+
+interface BadgeReminders {
+  owners: Array<{ email: string; state: 'active' | 'unsubscribed' | 'suppressed' | 'ours'; step: number; last_sent_at: string | null; due_at: string }>
+  sent_7d: number
+}
+
 export default function AdminPage() {
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [email, setEmail] = useState('')
@@ -121,7 +129,8 @@ export default function AdminPage() {
   const [authMessage, setAuthMessage] = useState('')
   const [submissions, setSubmissions] = useState<Submission[]>([])
   const [loading, setLoading] = useState(true)
-  const [filter, setFilter] = useState<'all' | 'unverified' | 'pending' | 'approved' | 'rejected' | 'badge_required' | 'adult'>('all')
+  const [reminders, setReminders] = useState<BadgeReminders | null>(null)
+  const [filter, setFilter] = useState<'all' | 'needs_badge' | 'unverified' | 'pending' | 'approved' | 'rejected' | 'badge_required' | 'adult'>('all')
   const [bulkApproving, setBulkApproving] = useState(false)
   const [activeTab, setActiveTab] = useState<'submissions' | 'news' | 'newsletter' | 'users' | 'analytics' | 'comments' | 'autoblog'>('submissions')
   const [newsTopic, setNewsTopic] = useState('')
@@ -242,8 +251,29 @@ export default function AdminPage() {
   useEffect(() => {
     if (isAuthenticated) {
       fetchSubmissions()
+      fetchReminders()
     }
   }, [isAuthenticated])
+
+  const fetchReminders = async () => {
+    try {
+      const res = await fetch('/api/admin/badge-reminders', { headers: { 'X-Admin-Token': sessionStorage.getItem('adminToken') || '' } })
+      if (res.ok) setReminders(await res.json())
+      else console.error('Failed to fetch badge reminders:', res.status)
+    } catch (error) {
+      console.error('Failed to fetch badge reminders:', error)
+    }
+  }
+
+  const remindersByEmail = useMemo(() => new Map((reminders?.owners ?? []).map((o) => [o.email, o])), [reminders])
+  const reminderCount = (state: string) => (reminders?.owners ?? []).filter((o) => o.state === state).length
+  const reminderLabel = (email: string): string | null => {
+    const o = remindersByEmail.get((email || '').trim().toLowerCase())
+    if (!o || o.state === 'ours') return null
+    if (o.state !== 'active') return `Reminders: ${o.state === 'unsubscribed' ? 'unsubscribed' : 'stopped, email bounced'}`
+    const next = new Date(o.due_at)
+    return `Reminders: ${o.step} sent, next ${next.getTime() <= Date.now() ? 'in the queue' : next.toLocaleDateString()}`
+  }
 
   const fetchSubmissions = async () => {
     try {
@@ -374,6 +404,7 @@ export default function AdminPage() {
 
   const filteredSubmissions = submissions.filter((sub) => {
     if (filter === 'all') return true
+    if (filter === 'needs_badge') return needsBadge(sub)
     return sub.status === filter
   })
 
@@ -1389,7 +1420,7 @@ export default function AdminPage() {
           {activeTab === 'submissions' && (
             <>
               <div className="flex flex-wrap gap-2 sm:gap-4 mb-6 sm:mb-8">
-            {['all', 'pending', 'unverified', 'approved', 'adult', 'badge_required', 'rejected'].map((status) => (
+            {['all', 'pending', 'needs_badge', 'unverified', 'approved', 'adult', 'badge_required', 'rejected'].map((status) => (
               <button
                 key={status}
                 onClick={() => setFilter(status as typeof filter)}
@@ -1399,7 +1430,7 @@ export default function AdminPage() {
                     : 'bg-[#4a4a4a] text-white hover:bg-[#555555]'
                 }`}
               >
-                {status === 'unverified' ? 'no badge, not accepted' : status === 'badge_required' ? 'needs badge' : status === 'adult' ? 'adult (18+)' : status} ({submissions.filter((s) => status === 'all' || s.status === status).length})
+                {status === 'needs_badge' ? 'needs badge (all)' : status === 'unverified' ? 'no badge, not accepted' : status === 'badge_required' ? 'approved, no badge' : status === 'adult' ? 'adult (18+)' : status} ({submissions.filter((s) => status === 'all' || (status === 'needs_badge' ? needsBadge(s) : s.status === status)).length})
               </button>
             ))}
             {approvableSubmissions.length > 0 && (
@@ -1412,6 +1443,17 @@ export default function AdminPage() {
               </button>
             )}
           </div>
+
+          {(filter === 'needs_badge' || filter === 'unverified' || filter === 'badge_required') && reminders && (
+            <div className="bg-[#3a3a3a] rounded-2xl p-4 sm:p-6 mb-6 font-ubuntu text-white/70 text-sm">
+              <p className="text-white font-bold mb-1">Badge reminders are automatic</p>
+              <p>
+                Each owner is emailed on day 1 and day 7, then the wait doubles (14 days, 28, 56), until the badge is found or they unsubscribe.
+                {' '}{reminders.sent_7d} sent in the last 7 days. Owners waiting: {reminderCount('active')} being reminded,
+                {' '}{reminderCount('unsubscribed')} unsubscribed, {reminderCount('suppressed')} bounced.
+              </p>
+            </div>
+          )}
 
           {loading ? (
             <div className="bg-[#3a3a3a] rounded-2xl p-12 text-center">
@@ -1483,6 +1525,7 @@ export default function AdminPage() {
                         <span>
                           Submitted: {new Date(submission.submitted_at).toLocaleDateString()}
                         </span>
+                        {needsBadge(submission) && reminderLabel(submission.email) && <span>{reminderLabel(submission.email)}</span>}
                       </div>
                     </div>
                   </div>
