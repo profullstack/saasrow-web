@@ -38,6 +38,14 @@ describe('badgeEmail', () => {
     expect(email.reply_to).toBe('support@saasrow.com')
   })
 
+  it('submitted: says it is not accepted yet, and carries the badge', async () => {
+    const email = await badgeEmail('submitted', listing, SITE)
+    expect(email.subject).toMatch(/add the SaaSRow badge to get reviewed$/)
+    expect(email.text).toContain('only accepted with the badge')
+    expect(email.text).not.toMatch(/approved/i)
+    expect(email.text).toContain('/for.svg?site=acme.test')
+  })
+
   it('never turns a listing title into a link', async () => {
     const email = await badgeEmail('notice', listing, SITE)
     expect(email.html).not.toContain('href="https://evil.test')

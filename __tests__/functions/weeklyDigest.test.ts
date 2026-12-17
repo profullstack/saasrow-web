@@ -51,6 +51,7 @@ describe('weekly digest', () => {
     const premium = ownedEntry({ id: 'p', title: 'P', status: 'approved', tier: 'premium' }, SITE, now)
     expect(premium.statusLabel).toBe('Live, Premium')
     expect(premium.cta).toBeUndefined()
+    expect(ownedEntry({ id: 'u', title: 'U', status: 'unverified' }, SITE, now)).toMatchObject({ statusTone: 'hidden', cta: { label: 'Add the badge' } })
     expect(ownedEntry({ id: 'q', title: 'Q', status: 'pending' }, SITE, now).statusLabel).toBe('In review')
   })
 

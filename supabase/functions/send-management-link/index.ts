@@ -191,7 +191,7 @@ Deno.serve(async (req: Request) => {
             </div>
             <div class="content">
               <p>👋 <strong>Hi there!</strong></p>
-              <p>Thank you for submitting your software to <span class="highlight">SaaSRow</span>. Your submission is being reviewed and will be live soon!</p>
+              <p>Thank you for submitting your software to <span class="highlight">SaaSRow</span>. Free listings are reviewed once the SaaSRow badge is on your website.</p>
               <p>We've created a unique management dashboard for you where you can:</p>
               <ul style="margin: 16px 0; padding-left: 20px; color: #ccc;">
                 <li style="margin-bottom: 8px;">📊 Track your listing's performance</li>
@@ -199,7 +199,7 @@ Deno.serve(async (req: Request) => {
                 <li style="margin-bottom: 8px;">🚀 Upgrade to featured tiers</li>
                 <li style="margin-bottom: 8px;">📈 View analytics and engagement</li>
               </ul>
-              <p><strong class="highlight">One step for free listings:</strong> a free listing goes live once it is approved and your website carries the SaaSRow badge (one line of HTML). The badge is on your dashboard, with a button to check your site. Featured ($2 lifetime) needs no badge.</p>
+              <p><strong class="highlight">One step for free listings:</strong> we review a free listing only after we find the SaaSRow badge on your website (one line of HTML). The badge is on your dashboard, with a button to check your site. Featured ($2 lifetime) needs no badge.</p>
             </div>
             <div class="button-container">
               <a href="${managementUrl}" class="button">Access My Dashboard</a>
@@ -225,7 +225,7 @@ Deno.serve(async (req: Request) => {
     const emailText = `
 Hi there!
 
-Thank you for submitting your software to SaaSRow. Your submission is being reviewed and will be live soon!
+Thank you for submitting your software to SaaSRow. Free listings are reviewed once the SaaSRow badge is on your website.
 
 We've created a unique management dashboard for you where you can:
 - Track your listing's performance
@@ -233,8 +233,8 @@ We've created a unique management dashboard for you where you can:
 - Upgrade to featured tiers
 - View analytics and engagement
 
-One step for free listings: a free listing goes live once it is approved and
-your website carries the SaaSRow badge (one line of HTML). The badge is on your
+One step for free listings: we review a free listing only after we find the
+SaaSRow badge on your website (one line of HTML). The badge is on your
 dashboard, with a button to check your site. Featured ($2 lifetime) needs no badge.
 
 Access your dashboard here:

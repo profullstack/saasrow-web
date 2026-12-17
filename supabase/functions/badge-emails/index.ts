@@ -12,8 +12,13 @@ import { sendableEmails } from '../_shared/emailRecipients.ts'
  *
  *   live      approved, and the last email said it was hidden
  *             (or it was on notice and the badge has been found)
+ *   submitted status 'unverified', the site was checked, and not told yet
  *   required  status 'badge_required' and not told yet
  *   notice    live on a grace period and not told yet
+ *
+ * It also sends the admin's one "new submission" email per listing, when the
+ * listing reaches the review queue ('pending': badge verified, paid or waived)
+ * and not before. `admin_notified_at` records it.
  *
  * In that order, so good news and hidden listings never wait behind the long
  * queue of first notices. A row is claimed (state written) before its email is
@@ -32,6 +37,43 @@ type Row = BadgeEmailListing & { badge_email_state: string | null }
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
+
+/** Tell the admin about listings that just became reviewable. Claimed first, so each is announced once. */
+// deno-lint-ignore no-explicit-any
+async function notifyAdmin(supabase: any, table: () => any): Promise<number> {
+  const { data, error } = await table().eq('status', 'pending').is('admin_notified_at', null).limit(20)
+  if (error) {
+    console.error(`[badge-emails] admin queue: ${error.message}`)
+    return 0
+  }
+  let notified = 0
+  for (const row of data ?? []) {
+    const { data: claimed } = await supabase
+      .from('software_submissions')
+      .update({ admin_notified_at: new Date().toISOString() })
+      .eq('id', row.id)
+      .is('admin_notified_at', null)
+      .select('title, url, category, tier, submission_contacts(email)')
+      .maybeSingle()
+    if (!claimed) continue
+    const contact = [claimed.submission_contacts].flat()[0]
+    try {
+      const res = await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/send-admin-notification`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${Deno.env.get('SUPABASE_ANON_KEY')}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'new_submission',
+          data: { title: claimed.title, url: claimed.url, category: claimed.category, tier: claimed.tier, email: contact?.email },
+        }),
+      })
+      if (res.ok) notified++
+      else console.error(`[badge-emails] admin notification ${row.id}: ${res.status}`)
+    } catch (err) {
+      console.error(`[badge-emails] admin notification ${row.id}: ${(err as Error).message}`)
+    }
+  }
+  return notified
+}
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 200, headers: corsHeaders })
@@ -55,6 +97,8 @@ Deno.serve(async (req: Request) => {
       return only ? q.eq('id', only) : q
     }
 
+    const notified = await notifyAdmin(supabase, table)
+
     const due: Array<{ kind: BadgeEmailKind; row: Row }> = []
     const take = async (kind: BadgeEmailKind, query: PromiseLike<{ data: Row[] | null; error: { message: string } | null }>) => {
       if (budget <= 0) return
@@ -70,6 +114,14 @@ Deno.serve(async (req: Request) => {
         .in('status', ['approved', 'adult'])
         .or('badge_email_state.eq.required,and(badge_email_state.eq.notice,badge_verified_at.not.is.null)')
         .limit(budget),
+    )
+    await take(
+      'submitted',
+      table()
+        .eq('status', 'unverified')
+        .is('badge_email_state', null)
+        .not('badge_checked_at', 'is', null)
+        .limit(Math.max(budget, 0)),
     )
     await take(
       'required',
@@ -91,7 +143,7 @@ Deno.serve(async (req: Request) => {
         .limit(Math.max(budget, 0)),
     )
 
-    if (due.length === 0) return json({ sent: 0, due: 0 })
+    if (due.length === 0) return json({ sent: 0, due: 0, notified })
 
     const { data: contacts } = await supabase
       .from('submission_contacts')
@@ -105,7 +157,7 @@ Deno.serve(async (req: Request) => {
       )
 
     const messages: Array<Record<string, unknown>> = []
-    const counts: Record<string, number> = { live: 0, required: 0, notice: 0 }
+    const counts: Record<string, number> = { live: 0, submitted: 0, required: 0, notice: 0 }
 
     for (const { kind, row } of due) {
       // Claim it: only the caller that moves the state sends the email.
@@ -141,7 +193,7 @@ Deno.serve(async (req: Request) => {
     }
 
     console.log(`[badge-emails] sent ${sent} (${JSON.stringify(counts)})`)
-    return json({ sent, due: due.length, ...counts })
+    return json({ sent, due: due.length, notified, ...counts })
   } catch (error) {
     console.error('[badge-emails] failed:', (error as Error).message)
     return json({ error: 'Internal server error' }, 500)

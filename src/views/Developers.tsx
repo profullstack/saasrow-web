@@ -124,7 +124,7 @@ saasrow listings create \\
 saasrow listings list`}</Code>
             <p>
               A listing submitted this way is exactly what the website&apos;s submit form produces:
-              it is reviewed before it appears, it is free, and it gets the same management page
+              it is reviewed once the badge is on your site, it is free, and it gets the same management page
               and dofollow link. Listing a commercial product is what the directory is for; the{' '}
               <A href="/terms">terms</A> say so.
             </p>
@@ -323,7 +323,8 @@ claude mcp add --transport http saasrow ${siteUrl}/api/mcp \\
               shows all of them.
             </p>
             <p>
-              Listings created through the API are free and reviewed like any other submission.
+              Listings created through the API are free and, like any other submission, reviewed only
+              once the badge is found on your site (status <span className="font-mono text-white">unverified</span> until then).
               A free listing costs nothing, and there is nothing to renew: free listings stopped
               expiring after 90 days on 25 November 2026. The one condition is the badge. A free
               listing is public while your site links back to its SaaSRow page; we check every

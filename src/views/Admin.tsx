@@ -15,9 +15,10 @@ interface Submission {
   description: string
   email: string
   category: string
+  // 'unverified': a free submission with no badge found yet. Not in the review queue, cannot be approved.
   // 'badge_required': approved by an admin, hidden until the free listing's site carries the badge.
   // 'adult': approved and live in the members-only Adult (18+) category.
-  status: 'pending' | 'approved' | 'rejected' | 'badge_required' | 'adult'
+  status: 'unverified' | 'pending' | 'approved' | 'rejected' | 'badge_required' | 'adult'
   submitted_at: string
   badge_verified_at?: string | null
   badge_exempt?: boolean
@@ -120,7 +121,7 @@ export default function AdminPage() {
   const [authMessage, setAuthMessage] = useState('')
   const [submissions, setSubmissions] = useState<Submission[]>([])
   const [loading, setLoading] = useState(true)
-  const [filter, setFilter] = useState<'all' | 'pending' | 'approved' | 'rejected' | 'badge_required' | 'adult'>('all')
+  const [filter, setFilter] = useState<'all' | 'unverified' | 'pending' | 'approved' | 'rejected' | 'badge_required' | 'adult'>('all')
   const [bulkApproving, setBulkApproving] = useState(false)
   const [activeTab, setActiveTab] = useState<'submissions' | 'news' | 'newsletter' | 'users' | 'analytics' | 'comments' | 'autoblog'>('submissions')
   const [newsTopic, setNewsTopic] = useState('')
@@ -279,7 +280,7 @@ export default function AdminPage() {
       if (response.ok) {
         setSubmissions((prev) => prev.map((sub) => (sub.id === id ? { ...sub, badge_exempt: true, status: body?.data?.status ?? sub.status } : sub)))
         fetchAnalytics()
-        setAlertMessage({ type: 'success', message: 'Badge waived: the listing is live without it.' })
+        setAlertMessage({ type: 'success', message: body?.data?.status === 'pending' ? 'Badge waived: the submission is in the review queue.' : 'Badge waived: the listing is live without it.' })
       } else {
         setAlertMessage({ type: 'error', message: body?.error || 'Failed to waive the badge' })
       }
@@ -312,7 +313,9 @@ export default function AdminPage() {
         )
         fetchAnalytics()
         setAlertMessage(
-          saved === 'badge_required'
+          saved === 'unverified'
+            ? { type: 'error', message: 'Not approved: no SaaSRow badge on the site. It goes to review when the badge is found, or waive the badge first.' }
+            : saved === 'badge_required'
             ? { type: 'info', message: 'Approved. It goes live when the site carries the SaaSRow badge; the owner has been emailed the HTML.' }
             : saved === 'adult'
               ? { type: 'success', message: 'Approved. It is live in the Adult (18+) category, visible to signed-in members only.' }
@@ -1386,7 +1389,7 @@ export default function AdminPage() {
           {activeTab === 'submissions' && (
             <>
               <div className="flex flex-wrap gap-2 sm:gap-4 mb-6 sm:mb-8">
-            {['all', 'pending', 'approved', 'adult', 'badge_required', 'rejected'].map((status) => (
+            {['all', 'pending', 'unverified', 'approved', 'adult', 'badge_required', 'rejected'].map((status) => (
               <button
                 key={status}
                 onClick={() => setFilter(status as typeof filter)}
@@ -1396,7 +1399,7 @@ export default function AdminPage() {
                     : 'bg-[#4a4a4a] text-white hover:bg-[#555555]'
                 }`}
               >
-                {status === 'badge_required' ? 'needs badge' : status === 'adult' ? 'adult (18+)' : status} ({submissions.filter((s) => status === 'all' || s.status === status).length})
+                {status === 'unverified' ? 'no badge, not accepted' : status === 'badge_required' ? 'needs badge' : status === 'adult' ? 'adult (18+)' : status} ({submissions.filter((s) => status === 'all' || s.status === status).length})
               </button>
             ))}
             {approvableSubmissions.length > 0 && (
@@ -1448,7 +1451,7 @@ export default function AdminPage() {
                             submission.status
                           )}`}
                         >
-                          {submission.status === 'badge_required' ? 'needs badge' : submission.status === 'adult' ? 'live, adult (18+)' : submission.status}
+                          {submission.status === 'unverified' ? 'no badge, not accepted' : submission.status === 'badge_required' ? 'needs badge' : submission.status === 'adult' ? 'live, adult (18+)' : submission.status}
                         </span>
                         <span className="px-2 sm:px-3 py-1 rounded-full text-xs sm:text-sm font-ubuntu bg-[#4a4a4a] text-white/70">
                           {submission.category}
@@ -1485,16 +1488,16 @@ export default function AdminPage() {
                   </div>
                   <div className="flex flex-col sm:flex-row gap-2 mt-4">
                     <div className="flex gap-2 flex-wrap">
-                      {submission.status === 'badge_required' && (
+                      {(submission.status === 'badge_required' || submission.status === 'unverified') && (
                         <button
                           onClick={() => waiveBadge(submission.id)}
-                          title="Approved already; hidden until the site carries the badge. This lets it through without one."
+                          title="Held until the site carries the badge. This lets it through without one."
                           className="flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-lg bg-[#E0FF04]/20 text-[#E0FF04] border border-[#E0FF04] font-ubuntu font-bold hover:bg-[#E0FF04]/30 transition-colors text-sm"
                         >
                           Waive badge
                         </button>
                       )}
-                      {submission.status !== 'approved' && submission.status !== 'adult' && submission.status !== 'badge_required' && (
+                      {submission.status !== 'approved' && submission.status !== 'adult' && submission.status !== 'badge_required' && submission.status !== 'unverified' && (
                         <button
                           onClick={() => updateSubmissionStatus(submission.id, 'approved')}
                           className="flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-lg bg-[#4FFFE3]/20 text-[#4FFFE3] border border-[#4FFFE3] font-ubuntu font-bold hover:bg-[#4FFFE3]/30 transition-colors text-sm"
@@ -2345,7 +2348,7 @@ export default function AdminPage() {
                                       </div>
                                     </div>
                                     <div className="flex gap-2">
-                                      {submission.status === 'badge_required' && (
+                                      {(submission.status === 'badge_required' || submission.status === 'unverified') && (
                                         <button
                                           onClick={() => waiveBadge(submission.id)}
                                           className="px-3 py-1 rounded-lg bg-[#E0FF04]/20 text-[#E0FF04] border border-[#E0FF04] font-ubuntu text-xs font-bold hover:bg-[#E0FF04]/30 transition-colors"
@@ -2353,7 +2356,7 @@ export default function AdminPage() {
                                           Waive badge
                                         </button>
                                       )}
-                                      {submission.status !== 'approved' && submission.status !== 'adult' && submission.status !== 'badge_required' && (
+                                      {submission.status !== 'approved' && submission.status !== 'adult' && submission.status !== 'badge_required' && submission.status !== 'unverified' && (
                                         <button
                                           onClick={() => updateSubmissionStatus(submission.id, 'approved')}
                                           className="px-3 py-1 rounded-lg bg-[#4FFFE3]/20 text-[#4FFFE3] border border-[#4FFFE3] font-ubuntu text-xs font-bold hover:bg-[#4FFFE3]/30 transition-colors"

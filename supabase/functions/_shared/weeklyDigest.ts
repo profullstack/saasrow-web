@@ -136,6 +136,12 @@ export function ownedEntry(row: OwnedRow, siteUrl: string, now = new Date()) {
       statusLabel = 'In review'
       statusTone = 'review'
       break
+    case 'unverified':
+      statusLabel = 'Not accepted yet: no SaaSRow badge on your site'
+      statusTone = 'hidden'
+      note = `Add the badge to get reviewed, or skip it: ${upgradeNote()}.`
+      cta = { label: 'Add the badge', url: manage }
+      break
     case 'badge_required':
       statusLabel = 'Hidden until the SaaSRow badge is on your site'
       statusTone = 'hidden'

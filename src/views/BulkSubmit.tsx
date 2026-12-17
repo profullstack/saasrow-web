@@ -11,7 +11,7 @@ const widgetHtml = renderWidget({
   action: '/api/submit/bulk',
   title: 'Submit sites in bulk',
   intro:
-    'Paste one domain or a thousand: one per line, or separated by commas or spaces (JSON, CSV and OPML work too). Each site is checked, scanned for malware and parking, described, screenshotted and listed on its own. Nobody reviews the queue, so nothing waits.',
+    'Paste one domain or a thousand: one per line, or separated by commas or spaces (JSON, CSV and OPML work too). Each site is checked, scanned for malware and parking, described and screenshotted on its own. A free listing goes public once its site carries the SaaSRow badge.',
   placeholder: 'example.com\nhttps://another.app\nthird.dev',
   button: 'Validate, scan and submit',
 }).replace(/<script>[\s\S]*<\/script>/, '')
@@ -55,7 +55,8 @@ export default function BulkSubmitPage() {
                 category and tags written by AI (c0mpute first).
               </li>
               <li>
-                <strong className="text-white">Publish:</strong> listed at once, then announced to Bing and Yandex
+                <strong className="text-white">Publish:</strong> listed as soon as we find the SaaSRow badge on the site (we look
+                twice a day), then announced to Bing and Yandex
                 through IndexNow.
               </li>
             </ol>

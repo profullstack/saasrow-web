@@ -340,7 +340,7 @@ Deno.serve(async (req: Request) => {
       console.log('[MAIN] Duplicate found:', existing)
       return new Response(
         JSON.stringify({
-          error: `This domain has already been submitted as "${existing.title}"${existing.status === 'approved' ? ' and is live' : ' and is pending review'}.`,
+          error: `This domain has already been submitted as "${existing.title}"${existing.status === 'approved' ? ' and is live' : existing.status === 'unverified' || existing.status === 'badge_required' ? ' and is waiting for the SaaSRow badge on its website' : ' and is pending review'}.`,
           duplicate: true
         }),
         {

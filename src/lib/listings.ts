@@ -4,7 +4,6 @@ import { getSupabaseAdmin } from './supabaseAdmin'
 import { ApiError } from './publicApi'
 import { PUBLIC_COLUMNS, serializeProduct } from './distribution'
 import { validateListingInput, type ListingFields } from './listingInput'
-import { callEdgeFunction } from './edgeProxy'
 import { siteUrl } from './structuredData'
 import type { Submission } from './submissions'
 import type { ApiPrincipal } from './apiAuth'
@@ -47,7 +46,8 @@ export function serializeOwnedListing(row: OwnedRow) {
     // Featured and Premium: the long-form sections on the listing page.
     enhanced: hasEnhancedTier(row.tier) ? (row.enhanced ?? null) : null,
     // Free listings are live only while their site carries the badge
-    // (status 'badge_required' = approved, hidden until it does).
+    // (status 'unverified' = not accepted until it does; 'badge_required' =
+    // approved, hidden until it does).
     badge: {
       ...badgeState(row),
       html: badgeSnippets(row, base).dark.html,
@@ -133,9 +133,9 @@ async function assertUrlFree(url: string, exceptId?: string): Promise<void> {
 }
 
 /**
- * Same outcome as the website's submit form: a pending free listing, a
- * contact row so the admin tools can reach the maker, and an admin
- * notification. The management token is minted here too, so the listing is
+ * Same outcome as the website's submit form: a free listing held as
+ * 'unverified' until its site carries the badge (then 'pending' review), and a
+ * contact row so the admin tools can reach the maker. The management token is minted here too, so the listing is
  * reachable from the web UI as well as the API.
  */
 export async function createListing(principal: ApiPrincipal, input: unknown) {
@@ -149,9 +149,9 @@ export async function createListing(principal: ApiPrincipal, input: unknown) {
     .from('software_submissions')
     .select('id', { count: 'exact', head: true })
     .eq('user_id', principal.userId)
-    .eq('status', 'pending')
+    .in('status', ['unverified', 'pending'])
   if ((count ?? 0) >= MAX_PENDING_LISTINGS && !(await isPremium(principal.email))) {
-    throw new ApiError(429, `You already have ${MAX_PENDING_LISTINGS} listings awaiting review. Premium ($5/month, $20/year or $199 lifetime, saasrow.com/featured) lifts this limit.`)
+    throw new ApiError(429, `You already have ${MAX_PENDING_LISTINGS} listings waiting for a badge or a review. Premium ($5/month, $20/year or $199 lifetime, saasrow.com/featured) lifts this limit.`)
   }
 
   await assertUrlFree(fields.url)
@@ -178,12 +178,11 @@ export async function createListing(principal: ApiPrincipal, input: unknown) {
     .insert({ submission_id: row.id, email: principal.email })
   if (contactError) console.error('[listings] contact insert failed', contactError.message)
 
-  void callEdgeFunction('send-admin-notification', {
-    type: 'new_submission',
-    data: { title: row.title, url: row.url, category: row.category, email: principal.email },
-  }).catch((err) => console.error('[listings] admin notification failed', err))
-
-  return serializeOwnedListing(row)
+  // No admin email yet: the listing is 'unverified' until the badge is found on
+  // the site. badge-emails announces it when it reaches the review queue. A
+  // Featured or Premium account skips the badge, which the contact row above
+  // settles, so read back where the listing ended up.
+  return serializeOwnedListing(await fetchOwned(principal, row.id))
 }
 
 export async function updateOwnedListing(principal: ApiPrincipal, id: string, input: unknown) {

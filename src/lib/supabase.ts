@@ -34,7 +34,7 @@ export type SoftwareSubmission = {
   title: string
   url: string
   description: string
-  status: 'pending' | 'approved' | 'rejected'
+  status: 'unverified' | 'pending' | 'approved' | 'rejected'
   submitted_at: string
   created_at: string
 }

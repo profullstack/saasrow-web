@@ -77,7 +77,9 @@ export function BadgePanel({ listing, managementToken, onChecked, className = ''
     ? '✓ Badge verified'
     : state.hidden
       ? 'Approved, hidden until the badge is on your site'
-      : state.grace_until
+      : state.unverified
+        ? 'Not accepted yet: add the badge to get reviewed'
+        : state.grace_until
         ? `Add the badge by ${new Date(state.grace_until).toLocaleDateString()} to keep this listing live`
         : 'Add the badge to go live'
 

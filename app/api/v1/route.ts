@@ -87,7 +87,7 @@ export function GET() {
           methods: ['GET', 'POST'],
           authentication: 'required',
           description:
-            'GET lists every listing you own, whatever its review status. POST submits a new free listing for review; it goes live once approved and its website carries the badge (see badge).',
+            'GET lists every listing you own, whatever its review status. POST submits a new free listing; it stays unverified, and is not reviewed, until its website carries the badge (see badge).',
           fields: listingFields,
         },
         listing: {

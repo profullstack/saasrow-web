@@ -232,6 +232,8 @@ export interface BadgeState {
   checked_at: string | null
   /** Live without a badge until then (null: no grace running). */
   grace_until: string | null
+  /** Submitted but not accepted: no review until the badge is found. */
+  unverified: boolean
   /** Approved by an admin, hidden only because the badge is missing. */
   hidden: boolean
 }
@@ -246,6 +248,7 @@ export function badgeState(row: BadgeColumns, now: Date = new Date()): BadgeStat
     verified_at: row.badge_verified_at ?? null,
     checked_at: row.badge_checked_at ?? null,
     grace_until: required && !row.badge_verified_at ? grace : null,
+    unverified: row.status === 'unverified',
     hidden: row.status === 'badge_required',
   }
 }
@@ -259,5 +262,5 @@ export function badgeAdvice(row: BadgeColumns & { url?: string }, siteUrl: strin
   const where = row.url ? ` on ${row.url}` : ' on your homepage'
   if (s.hidden) return `Your listing is approved but hidden until the badge is${where}. Add the HTML, then check again. Or upgrade to Featured ($2 lifetime) at ${featured}: no badge needed.`
   if (s.grace_until) return `Free listings need the badge${where} by ${s.grace_until.slice(0, 10)}, or the listing is hidden. Featured ($2 lifetime) at ${featured} needs no badge.`
-  return `Free listings go live once they are approved and the badge is${where}. Add the HTML now so approval is the only step left. Featured ($2 lifetime) at ${featured} needs no badge.`
+  return `Not accepted yet: free listings are reviewed only once the badge is${where}. Add the HTML, then check again, and it goes to review. Featured ($2 lifetime) at ${featured} needs no badge.`
 }

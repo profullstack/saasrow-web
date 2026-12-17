@@ -59,8 +59,8 @@ saasrow badge <id>            # the badge a free listing needs on its site
 saasrow badge <id> --check    # re-check the site now; exit 1 while it is missing
 ```
 
-A new listing is reviewed before it appears in the directory, exactly like a
-submission from the website. `--from listing.json` reads the same fields from
+A new free listing is reviewed only once its website carries the SaaSRow badge
+(status `unverified` until then), exactly like a submission from the website. `--from listing.json` reads the same fields from
 a file (`--from -` reads stdin); flags override individual fields on top of
 it. Run `saasrow vocabulary` for the accepted use case, audience, platform and
 pricing terms; anything outside the vocabulary is dropped rather than
