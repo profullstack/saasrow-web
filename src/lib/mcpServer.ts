@@ -189,7 +189,7 @@ const AUTH_NOTE =
 export const WRITE_TOOLS = [
   {
     name: 'create_listing',
-    description: `Submit a free listing for a product you make. It is reviewed before it appears in the directory, and a free listing goes live only once the product's website carries the SaaSRow badge (see get_badge; Featured and Premium listings do not need it). ${AUTH_NOTE}`,
+    description: `Submit a free listing for a product you make. A free listing is accepted for review only once the product's website carries the SaaSRow badge (status 'unverified' until then; see get_badge; Featured and Premium listings do not need it). ${AUTH_NOTE}`,
     inputSchema: {
       type: 'object',
       properties: LISTING_PROPERTIES,

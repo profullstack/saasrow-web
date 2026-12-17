@@ -590,8 +590,8 @@ export default function SubmitPage({ guided }: { guided?: ReactNode } = {}) {
                 <h2 className="text-white text-2xl font-bold font-ubuntu mb-2">Or use the full form</h2>
                 <p className="text-white/70 font-ubuntu">
                   The form emails you a management link, so you can edit the listing later, and it is where Featured and
-                  Premium listings are submitted. Free listings sent this way are reviewed by a person first, and like every free
-                  listing they are public while your site shows the SaaSRow badge.
+                  Premium listings are submitted. Free listings sent this way are reviewed by a person once the SaaSRow badge is on
+                  your site, and stay public while it is there.
                 </p>
               </div>
             </>
@@ -715,7 +715,7 @@ export default function SubmitPage({ guided }: { guided?: ReactNode } = {}) {
                         <li>• Basic listing page</li>
                         <li>• Community visibility</li>
                         <li>• Standard review time (7-10 days)</li>
-                        <li className="text-yellow-400">⚠️ Goes live once your site carries the SaaSRow badge (one line of HTML)</li>
+                        <li className="text-yellow-400">⚠️ Reviewed only once your site carries the SaaSRow badge (one line of HTML)</li>
                         <li>• No expiry: stays live while the badge is on your site (checked daily)</li>
                       </>
                     )}
@@ -773,7 +773,7 @@ export default function SubmitPage({ guided }: { guided?: ReactNode } = {}) {
                   {message.type === 'success' && submittedListings.length > 0 && (
                     <div className="mt-6 text-left">
                       <p className="text-white font-ubuntu font-bold mb-3">
-                        One more step: put the badge on your site. Free listings go live once they are approved and the badge is there.
+                        One more step: put the badge on your site. We only review free listings once the badge is there.
                       </p>
                       {submittedListings.map((listing) => (
                         <BadgePanel key={listing.id} listing={listing} />

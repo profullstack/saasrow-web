@@ -724,7 +724,7 @@ export default function ManageListings() {
                               : 'bg-yellow-100 text-yellow-800'
                           }`}
                         >
-                          {submission.status === 'badge_required' ? 'needs badge' : submission.status === 'adult' ? 'live, adult (18+)' : submission.status}
+                          {submission.status === 'unverified' ? 'not accepted yet, needs badge' : submission.status === 'badge_required' ? 'needs badge' : submission.status === 'adult' ? 'live, adult (18+)' : submission.status}
                         </span>
                         <button
                           onClick={() => handleEdit(submission)}

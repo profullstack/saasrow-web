@@ -388,33 +388,14 @@ Deno.serve(async (req: Request) => {
         }
       }
 
-      try {
-        const notificationUrl = `${Deno.env.get('SUPABASE_URL')}/functions/v1/send-admin-notification`
-        await fetch(notificationUrl, {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${Deno.env.get('SUPABASE_ANON_KEY')}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            type: 'new_submission',
-            data: {
-              title,
-              url,
-              category,
-              email,
-            },
-          }),
-        })
-        console.log('Admin notification sent for new submission')
-      } catch (notificationError) {
-        console.error('Error sending admin notification:', notificationError)
-      }
+      // No admin email here: a free submission is not accepted until its badge
+      // is verified (the database files it as 'unverified'). badge-emails tells
+      // the admin when it reaches the review queue, and sends the owner the badge.
 
       return new Response(
         JSON.stringify({
           data: submission,
-          message: 'Submission created successfully'
+          message: 'Submission received. A free listing is reviewed once the SaaSRow badge is verified on its website.'
         }),
         {
           status: 201,

@@ -187,7 +187,7 @@ describe('createSaasrowAdapter', () => {
     expect(await adapter.exists('https://other.app')).toBe(false)
   })
 
-  it('upsert publishes approved, badge-exempt, marked bulk, with logo, image and screenshot', async () => {
+  it('upsert publishes approved, not badge-exempt, marked bulk, with logo, image and screenshot', async () => {
     const db = fakeDb()
     const adapter = createSaasrowAdapter(deps(db))
     const r = await adapter.upsert(record())
@@ -199,7 +199,7 @@ describe('createSaasrowAdapter', () => {
       category: 'Productivity',
       status: 'approved',
       tier: 'free',
-      badge_exempt: true,
+      badge_exempt: false,
       source: 'bulk',
       bulk_batch_id: 'b_test',
       image: 'bulk/acme.app/1-screenshot.png',
@@ -263,22 +263,30 @@ describe('createSaasrowAdapter', () => {
     expect(isGuided).toHaveBeenCalledWith('guided-batch')
     expect(db.inserts.software_submissions[0]).toMatchObject({ status: 'approved', badge_exempt: false })
     expect(db.inserts.software_submissions[0]).not.toHaveProperty('badge_verified_at')
-    // A pasted list is published like a staff import, as before.
-    expect(db.inserts.software_submissions[1]).toMatchObject({ status: 'approved', badge_exempt: true })
+    // A pasted list follows the same rule.
+    expect(db.inserts.software_submissions[1]).toMatchObject({ status: 'approved', badge_exempt: false })
   })
 
-  it('a pasted record that somehow carries badgeVerified stays exempt and gets no verified date', async () => {
+  it('only an admin import is exempt from the badge', async () => {
+    const db = fakeDb()
+    const adapter = createSaasrowAdapter(deps(db))
+    await adapter.upsert(record({ submittedBy: { account: 'admin:staff@example.com', ip: null } }))
+    await adapter.upsert(record({ origin: 'https://member.app', url: 'https://member.app/', host: 'member.app', submittedBy: { account: 'user-1', ip: null } }))
+    expect(db.inserts.software_submissions.map((r: { badge_exempt: boolean }) => r.badge_exempt)).toEqual([true, false])
+  })
+
+  it('a pasted record that somehow carries badgeVerified gets no verified date from us', async () => {
     const db = fakeDb()
     await createSaasrowAdapter(deps(db)).upsert(record({ badgeVerified: true }))
-    expect(db.inserts.software_submissions[0]).toMatchObject({ badge_exempt: true })
+    expect(db.inserts.software_submissions[0]).toMatchObject({ badge_exempt: false })
     expect(db.inserts.software_submissions[0]).not.toHaveProperty('badge_verified_at')
   })
 
-  it('a queue lookup that fails publishes exempt rather than losing the listing', async () => {
+  it('a queue lookup that fails never waives the badge, nor loses the listing', async () => {
     const db = fakeDb()
     const adapter = createSaasrowAdapter({ ...deps(db), isGuided: async () => Promise.reject(new Error('db down')) })
     expect((await adapter.upsert(record())).url).toBe(`${SITE}/software/id-1`)
-    expect(db.inserts.software_submissions[0]).toMatchObject({ badge_exempt: true })
+    expect(db.inserts.software_submissions[0]).toMatchObject({ badge_exempt: false })
   })
 
   it('a badge check that fails never loses the listing', async () => {
@@ -362,7 +370,7 @@ describe('the engine with the saasrow adapter', () => {
     expect(byOrigin['https://acme.app'].url).toBe(`${SITE}/software/id-2`)
     expect(byOrigin['https://listed.app'].state).toBe('rejected')
     const row = db.inserts.software_submissions[0]
-    expect(row).toMatchObject({ status: 'approved', badge_exempt: true, source: 'bulk', category: 'Productivity' })
+    expect(row).toMatchObject({ status: 'approved', badge_exempt: false, source: 'bulk', category: 'Productivity' })
     expect(String(row.image)).toMatch(/^bulk\/acme\.app\//)
   })
 
@@ -420,12 +428,12 @@ describe('the engine with the saasrow adapter', () => {
     expect(verifyBadge).not.toHaveBeenCalled()
   })
 
-  it('a pasted list through the same engine is still published exempt', async () => {
+  it('a pasted list through the same engine needs the badge too', async () => {
     const db = fakeDb()
     const bulk = engine(db, { badge: true })
     const { batchId } = await bulk.submit('acme.app', { ip: '203.0.113.14' })
     await settle(bulk, batchId, (i) => i.state === 'done')
-    expect(db.inserts.software_submissions[0]).toMatchObject({ status: 'approved', badge_exempt: true })
+    expect(db.inserts.software_submissions[0]).toMatchObject({ status: 'approved', badge_exempt: false })
   })
 
   it('guided: a badge on the homepage is verified and recorded on the new listing', async () => {

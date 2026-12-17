@@ -36,7 +36,8 @@ export default function TermsPage() {
                 including for a commercial product. That is what the directory is for. You can do
                 this on the website, through the API, the command-line tool or the MCP server, as
                 described in the <a href="/developers" className="text-[#4FFFE3] underline">developer guide</a>.
-                Listings are reviewed before they appear, and we may decline or remove one.
+                Listings are reviewed before they appear, a free one only once its website carries the
+                SaaSRow badge, and we may decline or remove one.
               </p>
               <p className="text-white/90 font-ubuntu leading-relaxed mt-3">
                 A free listing costs nothing and does not expire, so there is nothing to renew. It

@@ -76,11 +76,12 @@ pins the vector.
 | `/api/v1/listings/{id}/images` | POST | Upload or replace the logo and cover image: multipart `logo` / `image` files, or JSON `logo_base64` / `image_base64`. PNG, JPEG, WebP or GIF; 2 MB / 5 MB |
 
 A listing created here is byte-for-byte what the website's submit form
-produces: `status = pending`, `tier = free`, a fresh `management_token`, a
-`submission_contacts` row, and the `send-admin-notification` call. Input is
+produces: `tier = free`, a fresh `management_token` and a `submission_contacts`
+row. Its status is `unverified` until the badge is found on its website, then
+`pending`; the admin is emailed at that point, not before. Input is
 validated by `src/lib/listingInput.ts` (pure, unit-tested); vocabulary terms
 outside the closed lists are dropped, not rejected, exactly as on the site.
-One account may hold at most 25 pending listings.
+One account may hold at most 25 unverified or pending listings.
 
 The MCP server exposes the same operations as `create_listing`,
 `list_my_listings`, `get_my_listing`, `update_listing` and `delete_listing`.

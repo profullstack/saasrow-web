@@ -160,8 +160,7 @@ export interface AdapterDeps {
   verifyBadge?: (row: { id: string; url: string }) => Promise<unknown>
   /**
    * Whether a batch came from the guided flow (submitted with `review: true`).
-   * Those are ordinary free listings and follow the free tier's badge rule;
-   * pasted lists are published exempt, like a staff import. Default: never.
+   * Default: never.
    */
   isGuided?: (batchId: string) => Promise<boolean>
 }
@@ -319,11 +318,12 @@ export function createSaasrowAdapter(deps: AdapterDeps): SiteAdapter {
       const shotUrl = record.screenshots?.desktop?.url ?? null
       const shotPath = storagePathFromUrl(shotUrl, SCREENSHOT_BUCKET)
       const logo = await storeLogo(record.favicon, host)
-      // A pasted list is somebody else's sites, which cannot carry our badge:
-      // published like a staff import. A guided submission is the site's own
-      // free listing and follows the free tier's rule: the enforce_free_badge
-      // trigger holds it as 'badge_required' (hidden) until the badge is found.
+      // No free listing without a verified badge, pasted or guided: the
+      // enforce_free_badge trigger holds it as 'badge_required' (hidden) until
+      // the badge is found. Only an admin's own import (identifyBulk() names
+      // the account `admin:<email>`) is exempt.
       const guided = await isGuided(record.batchId).catch(() => false)
+      const staff = Boolean(record.submittedBy?.account?.startsWith('admin:'))
       const badgeNow = guided && record.badgeVerified === true
 
       const { data, error } = await db
@@ -333,7 +333,7 @@ export function createSaasrowAdapter(deps: AdapterDeps): SiteAdapter {
           url,
           status: 'approved',
           tier: 'free',
-          badge_exempt: !guided,
+          badge_exempt: staff,
           // Found by the Badge step a moment ago: public at once. The site's
           // checker confirms it below, and keeps checking daily.
           ...(badgeNow ? { badge_verified_at: new Date(now()).toISOString() } : {}),
@@ -370,7 +370,7 @@ export function createSaasrowAdapter(deps: AdapterDeps): SiteAdapter {
       // The guided flow found the badge before publish: have the site's own
       // checker confirm and record it (badge_verified_at), now the id exists.
       if (record.badgeVerified) await recordBadge(id, url)
-      const badgeNote = guided ? (badgeNow ? ', guided, badge' : ', guided, waiting for the badge') : ''
+      const badgeNote = `${guided ? ', guided' : ''}${staff ? ', staff' : badgeNow ? ', badge' : ', waiting for the badge'}`
       log(`published ${url} as ${id} (${fields.category}${logo ? '' : ', no logo'}${shotPath ? '' : ', no screenshot'}${badgeNote})`)
       return { url: `${site}/software/${id}` }
     },
@@ -499,8 +499,8 @@ export function getBulk(): BulkSubmit {
       })(),
     }),
     // The site's own badge, by domain. Not `required` here: that would turn
-    // away every pasted list. A guided listing still needs it to be public:
-    // the adapter publishes it under the free tier's rule (see upsert).
+    // the list away at the door. Every listing still needs it to be public: the
+    // adapter publishes it under the free tier's rule (see upsert).
     badge: { url: `${site}/`, label: 'Listed on SaaSRow', html: (record) => guidedBadgeHtml(record, site), required: false },
     indexNow: { key: env('INDEXNOW_KEY') || INDEXNOW_KEY, keyLocation: `${site}/${env('INDEXNOW_KEY') || INDEXNOW_KEY}.txt` },
     limits: {

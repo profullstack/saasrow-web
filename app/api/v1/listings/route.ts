@@ -28,7 +28,7 @@ export async function POST(req: Request) {
     return jsonResponse(
       {
         data: listing,
-        message: 'Listing submitted. It will appear in the directory once reviewed.',
+        message: 'Listing submitted. A free listing is accepted for review only once its website carries the SaaSRow badge (see data.badge).',
       },
       { status: 201 },
     )

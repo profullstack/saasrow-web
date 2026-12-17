@@ -35,7 +35,7 @@ export async function badgeListing(id: string): Promise<BadgeListing | null> {
   return row && row.status !== 'rejected' ? row : null
 }
 
-const STATUS_RANK: Record<string, number> = { approved: 0, adult: 0, badge_required: 1, pending: 2 }
+const STATUS_RANK: Record<string, number> = { approved: 0, adult: 0, badge_required: 1, pending: 2, unverified: 3 }
 
 /**
  * The listing for a site, by its domain: what /for.svg?site= and /for?site=
@@ -65,7 +65,7 @@ export async function badgeListingBySite(site: string): Promise<(BadgeListing & 
   rows.sort(
     (a, b) =>
       atRoot(a.url) - atRoot(b.url) ||
-      (STATUS_RANK[a.status] ?? 3) - (STATUS_RANK[b.status] ?? 3) ||
+      (STATUS_RANK[a.status] ?? 4) - (STATUS_RANK[b.status] ?? 4) ||
       (Number(b.upvotes) || 0) - (Number(a.upvotes) || 0),
   )
   return rows[0]

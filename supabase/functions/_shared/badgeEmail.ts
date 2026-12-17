@@ -7,6 +7,7 @@ import { networkPromo } from './networkPromo.ts'
  *
  *   notice    still live, a grace period is running: add the badge by <date>
  *             (`lost`: the badge was there and has gone missing)
+ *   submitted not accepted yet: no badge found on the site, so no review
  *   required  approved but hidden until the badge is on the site
  *             (`wasLive`: it was live and the grace period ran out)
  *   live      the listing is live (badge found, upgraded or waived)
@@ -14,7 +15,7 @@ import { networkPromo } from './networkPromo.ts'
  * Pure builders; badge-emails/index.ts decides who is due which.
  */
 
-export type BadgeEmailKind = 'notice' | 'required' | 'live'
+export type BadgeEmailKind = 'submitted' | 'notice' | 'required' | 'live'
 
 export interface BadgeEmailListing {
   id: string
@@ -99,6 +100,13 @@ export async function badgeEmail(
       listing.badge_verified_at
         ? 'We found the badge on your site. Keep it there: we re-check every day, and a free listing whose badge is gone is hidden after 3 days.'
         : 'Share the link so people can find it, upvote it and comment on it.',
+    ]
+  } else if (kind === 'submitted') {
+    subject = `${name}: add the SaaSRow badge to get reviewed`
+    lines = [
+      `We got your submission of **${name}**, and we could not find the SaaSRow badge on your site. Free listings are only accepted with the badge in place, so it is not in the review queue yet.`,
+      'The moment we find the badge, it goes to review on its own. You do not need to submit again.',
+      ...howTo,
     ]
   } else if (kind === 'required') {
     if (opts.wasLive) {

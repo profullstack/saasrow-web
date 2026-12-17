@@ -190,6 +190,7 @@ describe('badgeState', () => {
   it('knows a hidden listing from a pending one', () => {
     expect(badgeState({ status: 'badge_required' }, now).hidden).toBe(true)
     expect(badgeState({ status: 'pending' }, now).hidden).toBe(false)
+    expect(badgeState({ status: 'unverified' }, now)).toMatchObject({ unverified: true, hidden: false, required: true })
   })
 
   it('advises each state in words that name the next step', () => {
@@ -198,7 +199,7 @@ describe('badgeState', () => {
     expect(badgeAdvice({ tier: 'free', url, badge_verified_at: '2026-11-20T00:00:00Z' }, SITE, now)).toMatch(/verified/i)
     expect(badgeAdvice({ tier: 'free', url, status: 'badge_required' }, SITE, now)).toMatch(/hidden until the badge is on https:\/\/acme\.test/)
     expect(badgeAdvice({ tier: 'free', url, status: 'approved', badge_grace_until: '2026-12-09T12:00:00Z' }, SITE, now)).toMatch(/by 2026-12-09/)
-    expect(badgeAdvice({ tier: 'free', url, status: 'pending' }, SITE, now)).toMatch(/once they are approved/)
+    expect(badgeAdvice({ tier: 'free', url, status: 'unverified' }, SITE, now)).toMatch(/Not accepted yet.*only once the badge is on https:\/\/acme\.test/)
   })
 })
 
