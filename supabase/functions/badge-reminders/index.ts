@@ -14,10 +14,13 @@ import { isSendableEmail } from '../_shared/emailRecipients.ts'
  *      sends each one email covering all of their waiting listings.
  *
  * It takes no instructions about who to email, so calling it from the open
- * internet sends nothing early or twice.
+ * internet sends nothing early or twice. `{ "test": "<addr>" }` sends a sample
+ * to an address on our own domains.
  *
  * Env: BADGE_REMINDERS=off (or BADGE_EMAILS=off) stops it.
  */
+
+const OWN_DOMAINS = ['profullstack.com', 'saasrow.com']
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -33,6 +36,23 @@ Deno.serve(async (req: Request) => {
     const siteUrl = (Deno.env.get('SITE_URL') || 'https://saasrow.pwa.pit.world').replace(/\/$/, '')
     const sb = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '')
     const now = new Date()
+
+    // ---- test send: a sample to an address on our own domains, no owner involved ----
+    const body = await req.json().catch(() => ({}))
+    if (typeof body?.test === 'string') {
+      const to = body.test.trim().toLowerCase()
+      if (!isSendableEmail(to) || !OWN_DOMAINS.includes(to.split('@')[1])) return json({ error: 'test sends go to our own domains only' }, 400)
+      await sb.from('badge_reminders').upsert({ email: to }, { onConflict: 'email', ignoreDuplicates: true })
+      const { data: row, error } = await sb.from('badge_reminders').select('token').eq('email', to).single()
+      if (error) throw new Error(`test: ${error.message}`)
+      const sample = (id: string, title: string, url: string, status: string): ReminderListing => ({ id, title, url, status, badge_checked_at: now.toISOString() })
+      const listings = [
+        sample('00000000-0000-4000-8000-000000000001', 'Sample App', 'https://saasrow.com', 'badge_required'),
+        sample('00000000-0000-4000-8000-000000000002', 'Sample Tool', 'https://profullstack.com', 'unverified'),
+      ]
+      const [res] = await sendResendBatches([await badgeReminder({ to, token: row.token, listings, siteUrl })], { apiKey })
+      return json({ test: to, resend: res })
+    }
 
     // ---- 1. bounce sweep ----
     let suppressed = 0
