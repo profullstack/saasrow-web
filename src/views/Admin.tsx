@@ -396,7 +396,21 @@ export default function AdminPage() {
     if (done) setAlertMessage({ type: found ? 'success' : 'info', message: `Rechecked ${done} of ${ids.length}: ${found} ${found === 1 ? 'has' : 'have'} the badge now.` })
   }
 
-  const updateSubmissionStatus = async (id: string, status: 'approved' | 'rejected') => {
+  /** The server refused because the listing is paid: ask, and go on only with a yes. */
+  const confirmPaid = (action: 'reject' | 'delete', id: string, go: () => void) => {
+    const title = submissions.find((s) => s.id === id)?.title ?? 'This listing'
+    setConfirmDialog({
+      title: 'This is a PAID listing',
+      message: `"${title}" belongs to a paying customer. Are you sure you want to ${action} it? Nothing is refunded automatically.`,
+      confirmColor: 'danger',
+      onConfirm: () => {
+        setConfirmDialog(null)
+        go()
+      },
+    })
+  }
+
+  const updateSubmissionStatus = async (id: string, status: 'approved' | 'rejected', paidConfirmed = false) => {
     try {
       const token = sessionStorage.getItem('adminToken')
       if (!token) {
@@ -406,7 +420,7 @@ export default function AdminPage() {
 
       const response = await callFn('admin-submissions', {
         method: 'PATCH',
-        body: { id, status },
+        body: { id, status, ...(paidConfirmed ? { confirm_paid: true } : {}) },
         adminToken: token,
       })
 
@@ -429,6 +443,7 @@ export default function AdminPage() {
         )
       } else {
         const error = await response.json()
+        if (error.code === 'paid_listing') return confirmPaid('reject', id, () => updateSubmissionStatus(id, status, true))
         console.error('Failed to update submission:', error)
         setAlertMessage({ type: 'error', message: error.error || 'Failed to update submission status' })
       }
@@ -450,7 +465,7 @@ export default function AdminPage() {
     })
   }
 
-  const performDelete = async (id: string, title: string) => {
+  const performDelete = async (id: string, title: string, paidConfirmed = false) => {
     try {
       const token = sessionStorage.getItem('adminToken')
       if (!token) {
@@ -460,7 +475,7 @@ export default function AdminPage() {
 
       const response = await callFn('admin-submissions', {
         method: 'DELETE',
-        body: { id },
+        body: { id, ...(paidConfirmed ? { confirm_paid: true } : {}) },
         adminToken: token,
       })
 
@@ -469,6 +484,7 @@ export default function AdminPage() {
         setAlertMessage({ type: 'success', message: 'Submission deleted successfully' })
       } else {
         const error = await response.json()
+        if (error.code === 'paid_listing') return confirmPaid('delete', id, () => performDelete(id, title, true))
         console.error('Failed to delete submission:', error)
         setAlertMessage({ type: 'error', message: error.error || 'Failed to delete submission' })
       }
@@ -1584,6 +1600,11 @@ export default function AdminPage() {
                         <span className="px-2 sm:px-3 py-1 rounded-full text-xs sm:text-sm font-ubuntu bg-[#4a4a4a] text-white/70">
                           {submission.category}
                         </span>
+                        {(submission.tier === 'featured' || submission.tier === 'premium') && (
+                          <span className="px-2 sm:px-3 py-1 rounded-full text-xs sm:text-sm font-ubuntu font-bold bg-[#E0FF04] text-neutral-800">
+                            Paid: {submission.tier}
+                          </span>
+                        )}
                       </div>
                       <a
                         href={submission.url}

@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.76.1'
 import { notifyListingApproved } from '../_shared/approvalNotify.ts'
+import { paidGuard } from '../_shared/paidGuard.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -61,6 +62,14 @@ Deno.serve(async (req: Request) => {
             headers: { ...corsHeaders, 'Content-Type': 'application/json' },
           }
         )
+      }
+
+      const refused = status === 'rejected' ? await paidGuard(supabase, id, 'reject', body.confirm_paid) : null
+      if (refused) {
+        return new Response(JSON.stringify(refused.body), {
+          status: refused.status,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        })
       }
 
       // Read the old status first so the approval email goes out once, on the
@@ -153,6 +162,14 @@ Deno.serve(async (req: Request) => {
             headers: { ...corsHeaders, 'Content-Type': 'application/json' },
           }
         )
+      }
+
+      const refused = await paidGuard(supabase, id, 'delete', body.confirm_paid)
+      if (refused) {
+        return new Response(JSON.stringify(refused.body), {
+          status: refused.status,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        })
       }
 
       const { error } = await supabase

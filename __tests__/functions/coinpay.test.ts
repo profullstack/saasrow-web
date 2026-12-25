@@ -245,6 +245,19 @@ describe('settlePaidEvent', () => {
     expect(d.tables.coinpay_orders.map((o) => o.prior_tier)).toEqual(['featured', 'featured'])
   })
 
+  it('upgrades the listing the payment names, even under another email, and never lowers it', async () => {
+    const d = db()
+    const id = '3f2b8c1e-7a4d-4e9b-9c55-0d1e2f3a4b5c'
+    d.tables.software_submissions.push({ id, tier: 'free' })
+    const buy = (session: string, tier: string) =>
+      settlePaidEvent(d, readEvent(event('payment.confirmed', { checkout_session_id: session, metadata: { tier, term: 'once', submission_id: id } })), { now })
+    const tier = () => d.tables.software_submissions.find((s) => s.id === id)!.tier
+    await buy('cs_a', 'premium')
+    expect(tier()).toBe('premium')
+    await buy('cs_b', 'featured')
+    expect(tier()).toBe('premium')
+  })
+
   it('does not downgrade a Premium buyer who also buys Featured', async () => {
     const d = db()
     d.tables.user_tokens.push({ email: BUYER, tier: 'premium' })
