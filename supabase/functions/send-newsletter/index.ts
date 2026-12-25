@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.76.1'
 import { buildEmailParts } from '../_shared/emailMarkdown.ts'
+import { networkPromo, withPromo } from '../_shared/networkPromo.ts'
 import { requireAdmin } from '../_shared/adminAuth.ts'
 
 const corsHeaders = {
@@ -98,9 +99,10 @@ Deno.serve(async (req: Request) => {
 
     // Markdown body -> multipart/alternative (HTML + text/plain), each carrying the
     // recipient's own unsubscribe link. Pasted markup is escaped, never injected.
+    const promo = await networkPromo()
     const buildParts = (email: string) =>
       buildEmailParts({
-        markdown: content,
+        markdown: withPromo(content, promo),
         heading: 'SaaSRow Newsletter',
         footer: [
           { text: "You're receiving this email because you subscribed to the SaaSRow newsletter." },

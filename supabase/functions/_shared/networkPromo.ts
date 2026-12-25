@@ -6,10 +6,11 @@
  * package is the fallback, so a send never waits on or fails because of it.
  * SaaSRow never promotes itself.
  *
- * Used by the submission email (send-management-link), the approval email
- * (approvalNotify) and the newsletter welcome.
+ * In every email that goes to users: submission, badge (pending, required,
+ * reminder), approval, comments, digest, newsletter and broadcast. Not in
+ * sign-in codes or admin mail.
  */
-import { promoBlock } from 'npm:@profullstack/cross-promo@^0.1.0'
+import { promoBlock, renderHtml, renderMarkdown, renderText } from 'npm:@profullstack/cross-promo@^0.1.0'
 
 /** Matches the dark SaaSRow templates. */
 export const DARK_THEME = {
@@ -23,7 +24,28 @@ export const DARK_THEME = {
 
 export const PROMO_SITE = 'saasrow.com'
 
-/** { items, title, text, markdown, html }. `seed` (the recipient) rotates the list per person. */
-export function networkPromo(seed?: string) {
-  return promoBlock({ site: PROMO_SITE, audience: 'makers', seed, theme: DARK_THEME })
+export const SUBMITFLEET = {
+  id: 'submitfleet.pwa.pit.world',
+  name: 'SubmitFleet',
+  href: 'https://submitfleet.pwa.pit.world/?ref=CG56ZK1J',
+  pitch: 'launch on hundreds of directories from one product profile. First 10 submissions free, then $19 for 30 days.',
 }
+
+/** { items, title, text, markdown, html }. `seed` (the recipient) rotates the list per person. */
+export async function networkPromo(seed?: string) {
+  const block = await promoBlock({ site: PROMO_SITE, audience: 'makers', seed, theme: DARK_THEME })
+  // SubmitFleet sits right after the two pinned directories (built.indie, pwamart), with our referral
+  // link as is. It is here and not in the shared catalog because that link is SaaSRow's.
+  const others = block.items.filter((i: { id: string }) => i.id !== SUBMITFLEET.id)
+  const items = [...others.slice(0, 2), SUBMITFLEET, ...others.slice(2)]
+  return {
+    items,
+    title: block.title,
+    text: renderText(items, block.title),
+    markdown: renderMarkdown(items, block.title),
+    html: renderHtml(items, block.title, DARK_THEME),
+  }
+}
+
+/** The block added under a finished Markdown email. */
+export const withPromo = (markdown: string, promo: { markdown: string }) => `${markdown}\n\n---\n\n${promo.markdown}`
