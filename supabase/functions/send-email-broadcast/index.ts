@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.76.1'
 import { buildEmailParts } from '../_shared/emailMarkdown.ts'
+import { networkPromo, withPromo } from '../_shared/networkPromo.ts'
 import { sendableEmails } from '../_shared/emailRecipients.ts'
 import { requireAdmin } from '../_shared/adminAuth.ts'
 import { fetchAll } from '../_shared/fetchAll.ts'
@@ -112,7 +113,7 @@ Deno.serve(async (req: Request) => {
     // multipart/alternative: escaped, inline-styled HTML plus a text/plain part with the
     // same footer. Pasted markup is never injected into the email.
     const { html: htmlContent, text: textContent } = buildEmailParts({
-      markdown: content,
+      markdown: withPromo(content, await networkPromo()),
       heading: 'SaaSRow',
       footer: [
         { text: "You're receiving this email because you have an account on SaaSRow." },

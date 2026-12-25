@@ -1,5 +1,6 @@
 import { buildEmailParts } from './emailMarkdown.ts'
 import { sendableEmails } from './emailRecipients.ts'
+import { networkPromo, withPromo } from './networkPromo.ts'
 
 /**
  * Tells a listing's owner, and everyone else who has commented on it, that a
@@ -79,7 +80,7 @@ export async function notifyCommentPublished(supabase: Db, commentIds: string[])
       const listingUrl = `${siteUrl}/software/${comment.submission_id}`
       const { html, text } = buildEmailParts({
         heading: 'SaaSRow',
-        markdown: `**${who}** commented on **${title}**:\n\n${PLACEHOLDER}\n\n[Read and reply on SaaSRow](${listingUrl})`,
+        markdown: withPromo(`**${who}** commented on **${title}**:\n\n${PLACEHOLDER}\n\n[Read and reply on SaaSRow](${listingUrl})`, await networkPromo()),
         footer: [
           { text: "You're receiving this because you own this listing or commented on it." },
           { text: 'Visit SaaSRow', href: siteUrl },
