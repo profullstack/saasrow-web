@@ -12,7 +12,14 @@ const sub = (n: number, status: string) => ({
 const listings = [sub(0, 'pending'), ...Array.from({ length: 12 }, (_, i) => sub(i + 1, 'unverified')), sub(13, 'approved')]
 
 vi.mock('@/lib/clientApi', () => ({
-  callFn: vi.fn(async (name: string) => new Response(JSON.stringify(name === 'submissions' ? { data: listings } : {}))),
+  callFn: vi.fn(async (name: string, opts?: { body?: { confirm_paid?: boolean } }) => {
+    if (name === 'admin-submissions') {
+      return opts?.body?.confirm_paid
+        ? new Response(JSON.stringify({ data: { status: 'rejected' } }))
+        : new Response(JSON.stringify({ code: 'paid_listing', error: 'paid' }), { status: 409 })
+    }
+    return new Response(JSON.stringify(name === 'submissions' ? { data: listings } : {}))
+  }),
 }))
 
 import AdminPage from '../../src/views/Admin'
@@ -71,5 +78,17 @@ describe('admin badge queue', () => {
     await screen.findByText(/Rechecked 12 of 12: 1 has the badge now/)
     expect(calls.map((c) => c.length)).toEqual([10, 2])
     expect(screen.getByText(/Could not read the site/)).toBeTruthy()
+  })
+
+  it('Reject on a paid listing asks first, and only a yes rejects it', async () => {
+    render(<AdminPage />)
+    await screen.findByText('App 0')
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }))
+    await screen.findByText('This is a PAID listing')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.getByText('App 0')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm' }))
+    await waitFor(() => expect(screen.queryByText('App 0')).toBeNull())
   })
 })

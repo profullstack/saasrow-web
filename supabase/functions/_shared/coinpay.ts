@@ -305,6 +305,17 @@ export async function settlePaidEvent(db: Db, ev: CoinPayEvent, deps: SettleDeps
       }
       await deps.notifyAdmin?.(email, tier)
     }
+
+    // The listing this payment names, when it is not one of the buyer's by
+    // email: people pay with another address than the one they submitted with.
+    const named = String(ev.metadata.submission_id ?? '')
+    if (/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(named)) {
+      const { data: listing } = await db.from('software_submissions').select('id, tier').eq('id', named).maybeSingle()
+      if (listing && (TIER_LEVELS[tier] ?? 0) > (TIER_LEVELS[listing.tier ?? 'free'] ?? 0)) {
+        const { error } = await db.from('software_submissions').update({ tier }).eq('id', named)
+        if (error) throw new Error(`software_submissions update failed: ${error.message}`)
+      }
+    }
   } catch (err) {
     // Let CoinPay's retry (or the forwarded event) try again from scratch.
     await db.from('coinpay_orders').delete().eq('checkout_session_id', key)
