@@ -60,7 +60,7 @@ describe('admin badge queue', () => {
     expect(screen.getByText('App 3')).toBeTruthy()
     fireEvent.click(screen.getAllByRole('button', { name: 'Recheck badge' })[0])
     await waitFor(() => expect(screen.queryByText('App 1')).toBeNull())
-    expect(screen.getByRole('button', { name: /to review \(2\)/i })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /has badge \(2\)/i })).toBeTruthy()
   })
 
   it('Recheck All walks the whole queue ten at a time', async () => {
