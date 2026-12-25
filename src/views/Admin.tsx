@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { Header } from '../components/Header'
 import { Footer } from '../components/Footer'
 import { Alert } from '../components/Alert'
@@ -21,6 +21,7 @@ interface Submission {
   status: 'unverified' | 'pending' | 'approved' | 'rejected' | 'badge_required' | 'adult'
   submitted_at: string
   badge_verified_at?: string | null
+  badge_checked_at?: string | null
   badge_exempt?: boolean
   logo?: string
   image?: string
@@ -130,7 +131,12 @@ export default function AdminPage() {
   const [submissions, setSubmissions] = useState<Submission[]>([])
   const [loading, setLoading] = useState(true)
   const [reminders, setReminders] = useState<BadgeReminders | null>(null)
-  const [filter, setFilter] = useState<'all' | 'needs_badge' | 'unverified' | 'pending' | 'approved' | 'rejected' | 'badge_required' | 'adult'>('all')
+  const [filter, setFilter] = useState<'all' | 'needs_badge' | 'unverified' | 'pending' | 'approved' | 'rejected' | 'badge_required' | 'adult'>('pending')
+  // Listing ids being rechecked for the badge now, and the last recheck's answer per listing.
+  const [rechecking, setRechecking] = useState<Set<string>>(new Set())
+  const [recheckNote, setRecheckNote] = useState<Record<string, string>>({})
+  const [recheckAll, setRecheckAll] = useState<{ done: number; total: number; found: number } | null>(null)
+  const stopRecheck = useRef(false)
   const [bulkApproving, setBulkApproving] = useState(false)
   const [activeTab, setActiveTab] = useState<'submissions' | 'news' | 'newsletter' | 'users' | 'analytics' | 'comments' | 'autoblog'>('submissions')
   const [newsTopic, setNewsTopic] = useState('')
@@ -320,6 +326,73 @@ export default function AdminPage() {
     }
   }
 
+  /** Look for the badge on these sites now (at most 10 per call). Returns how many have it, or null when the call failed. */
+  const recheckBadges = async (ids: string[]): Promise<number | null> => {
+    setRechecking((prev) => new Set([...prev, ...ids]))
+    try {
+      const res = await fetch('/api/admin/badge-recheck', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Admin-Token': sessionStorage.getItem('adminToken') || '' },
+        body: JSON.stringify({ ids }),
+      })
+      const body = await res.json().catch(() => null)
+      if (!res.ok) {
+        setAlertMessage({ type: 'error', message: res.status === 401 ? 'Your admin session expired. Log in again.' : body?.error || 'The badge check failed' })
+        return null
+      }
+      const results = new Map<string, any>((body?.results ?? []).map((r: any) => [r.id, r]))
+      setSubmissions((prev) =>
+        prev.map((sub) => {
+          const r = results.get(sub.id)
+          return r && !r.error ? { ...sub, status: r.status ?? sub.status, badge_verified_at: r.verified_at, badge_checked_at: r.checked_at } : sub
+        }),
+      )
+      const notes: Record<string, string> = {}
+      let found = 0
+      for (const [id, r] of results) {
+        if (r.error) notes[id] = 'The check failed, try again'
+        else if (!r.reachable) notes[id] = 'Could not read the site'
+        else if (r.verified) {
+          found++
+          notes[id] = `Badge found on ${r.found_on}`
+        } else notes[id] = 'No badge on the site'
+      }
+      setRecheckNote((prev) => ({ ...prev, ...notes }))
+      return found
+    } catch (error) {
+      console.error('Badge recheck failed:', error)
+      setAlertMessage({ type: 'error', message: 'The badge check failed' })
+      return null
+    } finally {
+      setRechecking((prev) => new Set([...prev].filter((id) => !ids.includes(id))))
+    }
+  }
+
+  const recheckOne = async (sub: Submission) => {
+    const found = await recheckBadges([sub.id])
+    if (found === null) return
+    if (found) setAlertMessage({ type: 'success', message: `Badge found on ${sub.title}: ${sub.status === 'unverified' ? 'it is in the review queue.' : 'the listing is live.'}` })
+    else setAlertMessage({ type: 'info', message: `No badge found on ${sub.title}. It stays in the needs badge queue.` })
+  }
+
+  const recheckQueue = async (targets: Submission[]) => {
+    stopRecheck.current = false
+    const ids = targets.map((s) => s.id)
+    let found = 0
+    let done = 0
+    setRecheckAll({ done, total: ids.length, found })
+    while (done < ids.length && !stopRecheck.current) {
+      const chunk = ids.slice(done, done + 10)
+      const n = await recheckBadges(chunk)
+      if (n === null) break
+      found += n
+      done += chunk.length
+      setRecheckAll({ done, total: ids.length, found })
+    }
+    setRecheckAll(null)
+    if (done) setAlertMessage({ type: found ? 'success' : 'info', message: `Rechecked ${done} of ${ids.length}: ${found} ${found === 1 ? 'has' : 'have'} the badge now.` })
+  }
+
   const updateSubmissionStatus = async (id: string, status: 'approved' | 'rejected') => {
     try {
       const token = sessionStorage.getItem('adminToken')
@@ -407,6 +480,8 @@ export default function AdminPage() {
     if (filter === 'needs_badge') return needsBadge(sub)
     return sub.status === filter
   })
+
+  const recheckable = filteredSubmissions.filter(needsBadge)
 
   // Bulk approval only ever touches pending items — a rejection was a deliberate
   // decision and should not be reversed by a single click.
@@ -1420,7 +1495,7 @@ export default function AdminPage() {
           {activeTab === 'submissions' && (
             <>
               <div className="flex flex-wrap gap-2 sm:gap-4 mb-6 sm:mb-8">
-            {['all', 'pending', 'needs_badge', 'unverified', 'approved', 'adult', 'badge_required', 'rejected'].map((status) => (
+            {['pending', 'needs_badge', 'unverified', 'badge_required', 'approved', 'adult', 'rejected', 'all'].map((status) => (
               <button
                 key={status}
                 onClick={() => setFilter(status as typeof filter)}
@@ -1430,7 +1505,7 @@ export default function AdminPage() {
                     : 'bg-[#4a4a4a] text-white hover:bg-[#555555]'
                 }`}
               >
-                {status === 'needs_badge' ? 'needs badge (all)' : status === 'unverified' ? 'no badge, not accepted' : status === 'badge_required' ? 'approved, no badge' : status === 'adult' ? 'adult (18+)' : status} ({submissions.filter((s) => status === 'all' || (status === 'needs_badge' ? needsBadge(s) : s.status === status)).length})
+                {status === 'pending' ? 'to review' : status === 'needs_badge' ? 'needs badge (all)' : status === 'unverified' ? 'needs badge, new' : status === 'badge_required' ? 'approved, no badge' : status === 'adult' ? 'adult (18+)' : status} ({submissions.filter((s) => status === 'all' || (status === 'needs_badge' ? needsBadge(s) : s.status === status)).length})
               </button>
             ))}
             {approvableSubmissions.length > 0 && (
@@ -1440,6 +1515,14 @@ export default function AdminPage() {
                 className="px-3 sm:px-4 lg:px-6 py-2 sm:py-3 rounded-full font-ubuntu font-bold transition-colors text-xs sm:text-sm lg:text-base bg-[#4FFFE3]/20 text-[#4FFFE3] border border-[#4FFFE3] hover:bg-[#4FFFE3]/30 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {bulkApproving ? 'Approving...' : `Approve All (${approvableSubmissions.length})`}
+              </button>
+            )}
+            {filter !== 'all' && (recheckAll || recheckable.length > 0) && (
+              <button
+                onClick={() => (recheckAll ? (stopRecheck.current = true) : recheckQueue(recheckable))}
+                className="px-3 sm:px-4 lg:px-6 py-2 sm:py-3 rounded-full font-ubuntu font-bold transition-colors text-xs sm:text-sm lg:text-base bg-[#4FFFE3]/20 text-[#4FFFE3] border border-[#4FFFE3] hover:bg-[#4FFFE3]/30"
+              >
+                {recheckAll ? `Stop (${recheckAll.done} of ${recheckAll.total} checked, ${recheckAll.found} found)` : `Recheck All (${recheckable.length})`}
               </button>
             )}
           </div>
@@ -1493,7 +1576,7 @@ export default function AdminPage() {
                             submission.status
                           )}`}
                         >
-                          {submission.status === 'unverified' ? 'no badge, not accepted' : submission.status === 'badge_required' ? 'needs badge' : submission.status === 'adult' ? 'live, adult (18+)' : submission.status}
+                          {submission.status === 'unverified' ? 'needs badge, not accepted' : submission.status === 'badge_required' ? 'needs badge' : submission.status === 'adult' ? 'live, adult (18+)' : submission.status}
                         </span>
                         <span className="px-2 sm:px-3 py-1 rounded-full text-xs sm:text-sm font-ubuntu bg-[#4a4a4a] text-white/70">
                           {submission.category}
@@ -1525,12 +1608,27 @@ export default function AdminPage() {
                         <span>
                           Submitted: {new Date(submission.submitted_at).toLocaleDateString()}
                         </span>
+                        {(needsBadge(submission) || recheckNote[submission.id]) && (
+                          <span>
+                            {recheckNote[submission.id] ?? 'Badge not found'}
+                            {submission.badge_checked_at && `, checked ${new Date(submission.badge_checked_at).toLocaleString()}`}
+                          </span>
+                        )}
                         {needsBadge(submission) && reminderLabel(submission.email) && <span>{reminderLabel(submission.email)}</span>}
                       </div>
                     </div>
                   </div>
                   <div className="flex flex-col sm:flex-row gap-2 mt-4">
                     <div className="flex gap-2 flex-wrap">
+                      {(submission.status === 'badge_required' || submission.status === 'unverified') && (
+                        <button
+                          onClick={() => recheckOne(submission)}
+                          disabled={rechecking.has(submission.id)}
+                          className="flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-lg text-sm bg-[#4FFFE3]/20 text-[#4FFFE3] border border-[#4FFFE3] font-ubuntu font-bold hover:bg-[#4FFFE3]/30 transition-colors disabled:opacity-50"
+                        >
+                          {rechecking.has(submission.id) ? 'Checking...' : 'Recheck badge'}
+                        </button>
+                      )}
                       {(submission.status === 'badge_required' || submission.status === 'unverified') && (
                         <button
                           onClick={() => waiveBadge(submission.id)}
