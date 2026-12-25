@@ -115,6 +115,9 @@ interface AnalyticsData {
   }>
 }
 
+/** 'pending' to a reader: the badge was found, or the listing is paid or waived and needs none. */
+const pendingLabel = (s: { badge_verified_at?: string | null }) => (s.badge_verified_at ? 'has badge' : 'no badge needed')
+
 /** Waiting for the SaaSRow badge, reviewed or not. */
 const needsBadge = (s: { status: string }) => s.status === 'unverified' || s.status === 'badge_required'
 
@@ -1505,7 +1508,7 @@ export default function AdminPage() {
                     : 'bg-[#4a4a4a] text-white hover:bg-[#555555]'
                 }`}
               >
-                {status === 'pending' ? 'to review' : status === 'needs_badge' ? 'needs badge (all)' : status === 'unverified' ? 'needs badge, new' : status === 'badge_required' ? 'approved, no badge' : status === 'adult' ? 'adult (18+)' : status} ({submissions.filter((s) => status === 'all' || (status === 'needs_badge' ? needsBadge(s) : s.status === status)).length})
+                {status === 'pending' ? 'has badge' : status === 'needs_badge' ? 'needs badge (all)' : status === 'unverified' ? 'needs badge, new' : status === 'badge_required' ? 'approved, no badge' : status === 'adult' ? 'adult (18+)' : status} ({submissions.filter((s) => status === 'all' || (status === 'needs_badge' ? needsBadge(s) : s.status === status)).length})
               </button>
             ))}
             {approvableSubmissions.length > 0 && (
@@ -1576,7 +1579,7 @@ export default function AdminPage() {
                             submission.status
                           )}`}
                         >
-                          {submission.status === 'unverified' ? 'needs badge, not accepted' : submission.status === 'badge_required' ? 'needs badge' : submission.status === 'adult' ? 'live, adult (18+)' : submission.status}
+                          {submission.status === 'pending' ? pendingLabel(submission) : submission.status === 'unverified' ? 'needs badge, not accepted' : submission.status === 'badge_required' ? 'needs badge' : submission.status === 'adult' ? 'live, adult (18+)' : submission.status}
                         </span>
                         <span className="px-2 sm:px-3 py-1 rounded-full text-xs sm:text-sm font-ubuntu bg-[#4a4a4a] text-white/70">
                           {submission.category}
@@ -2461,7 +2464,7 @@ export default function AdminPage() {
                                             submission.status
                                           )}`}
                                         >
-                                          {submission.status}
+                                          {submission.status === 'pending' ? pendingLabel(submission) : submission.status}
                                         </span>
                                         <span
                                           className={`px-3 py-1 rounded-full text-xs font-ubuntu border ${
