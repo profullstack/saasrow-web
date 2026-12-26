@@ -52,7 +52,7 @@ export default function BulkSubmitPage() {
               </li>
               <li>
                 <strong className="text-white">Enrich:</strong> name, favicon, screenshot, and a factual description,
-                category and tags written by AI (c0mpute first).
+                category and tags written by AI on c0mpute.
               </li>
               <li>
                 <strong className="text-white">Publish:</strong> listed as soon as we find the SaaSRow badge on the site (we look

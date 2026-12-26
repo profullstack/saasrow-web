@@ -50,14 +50,11 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    const openAIKey = Deno.env.get('OPENAI_API_KEY');
-    console.log('OpenAI key present:', !!openAIKey);
-
-    if (!openAIKey && !c0mputeEnabled()) {
+    if (!c0mputeEnabled()) {
       return new Response(
-        JSON.stringify({ error: 'No AI provider configured (c0mpute disabled and no OPENAI_API_KEY)' }),
+        JSON.stringify({ error: 'AI writing is off (c0mpute is disabled)' }),
         {
-          status: 500,
+          status: 503,
           headers: {
             ...corsHeaders,
             'Content-Type': 'application/json',
@@ -112,57 +109,24 @@ Return a JSON object with:
 
     const SYSTEM = 'You are an experienced tech blogger with a casual, authentic writing voice. Write like a real person sharing genuine insights, not like an AI following a template. Your writing should have personality and feel conversational. Always respond with valid JSON only.';
 
-    // c0mpute first, then OpenAI as the paid fallback.
     let generatedContent: { title?: string; excerpt?: string; content?: string } | null = null;
-    if (c0mputeEnabled()) {
-      try {
-        console.log('Calling c0mpute...');
-        const parsed = JSON.parse(jsonText(await askC0mpute({
-          system: SYSTEM,
-          user: prompt,
-          temperature: 0.9,
-          maxTokens: 1500,
-          feature: 'saasrow.generate-news-post',
-        })));
-        if (typeof parsed?.title === 'string' && typeof parsed?.content === 'string') generatedContent = parsed;
-        else console.error('c0mpute answer is missing title or content');
-      } catch (err) {
-        console.error('c0mpute failed:', err instanceof Error ? err.message : String(err));
-      }
-    }
-
-    if (!generatedContent && openAIKey) {
-      console.log('Calling OpenAI API...');
-      const openAIResponse = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${openAIKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          model: 'gpt-4o-mini',
-          messages: [
-            { role: 'system', content: SYSTEM },
-            { role: 'user', content: prompt },
-          ],
-          temperature: 0.9,
-          response_format: { type: 'json_object' }
-        }),
-      });
-
-      console.log('OpenAI response status:', openAIResponse.status);
-      if (openAIResponse.ok) {
-        const openAIData = await openAIResponse.json();
-        generatedContent = JSON.parse(openAIData.choices[0].message.content);
-      } else {
-        const errorText = await openAIResponse.text();
-        console.error('OpenAI API error:', openAIResponse.status, errorText);
-      }
+    try {
+      const parsed = JSON.parse(jsonText(await askC0mpute({
+        system: SYSTEM,
+        user: prompt,
+        temperature: 0.9,
+        maxTokens: 1500,
+        feature: 'saasrow.generate-news-post',
+      })));
+      if (typeof parsed?.title === 'string' && typeof parsed?.content === 'string') generatedContent = parsed;
+      else console.error('c0mpute answer is missing title or content');
+    } catch (err) {
+      console.error('c0mpute failed:', err instanceof Error ? err.message : String(err));
     }
 
     if (!generatedContent?.title) {
       return new Response(
-        JSON.stringify({ error: 'Failed to generate content' }),
+        JSON.stringify({ error: 'c0mpute did not write the post this time. Try again.' }),
         {
           status: 500,
           headers: {

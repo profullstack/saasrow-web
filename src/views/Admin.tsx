@@ -1298,18 +1298,37 @@ export default function AdminPage() {
         return
       }
 
-      const response = await callFn('generate-banner-images', {
-        method: 'POST',
-        body: { title: postTitle, email: adminEmail },
-      })
+      // c0mpute draws each image in a couple of minutes: the first call queues the
+      // jobs, then we re-post their ids and show each banner as it arrives.
+      const started = Date.now()
+      const images: string[] = []
+      let jobIds: string[] | undefined
+      let problem = ''
+      do {
+        if (jobIds) await new Promise((r) => setTimeout(r, 5000))
+        const response = await callFn('generate-banner-images', {
+          method: 'POST',
+          body: { title: postTitle, email: adminEmail, jobIds },
+        })
+        const result = await response.json().catch(() => ({ error: `Banner request failed (HTTP ${response.status})` }))
+        if (!response.ok) {
+          problem = result.error || 'Failed to generate banner images'
+          break
+        }
+        images.push(...result.images)
+        if (result.errors?.length) problem = result.errors[0]
+        if (result.images.length) setGeneratedBanners([...images])
+        jobIds = result.jobIds as string[]
+        if (jobIds.length) {
+          const secs = Math.round((Date.now() - started) / 1000)
+          setAlertMessage({ type: 'info', message: `Drawing banners with c0mpute... ${secs}s, ${images.length} ready. This can take several minutes.` })
+        }
+      } while (jobIds.length && Date.now() - started < 15 * 60_000)
 
-      if (response.ok) {
-        const result = await response.json()
-        setGeneratedBanners(result.images)
-        setAlertMessage({ type: 'success', message: `Generated ${result.images.length} banner options! Select one to add to your post.` })
+      if (images.length) {
+        setAlertMessage({ type: 'success', message: `Generated ${images.length} banner options! Select one to add to your post.` })
       } else {
-        const error = await response.json()
-        setAlertMessage({ type: 'error', message: error.error || 'Failed to generate banner images' })
+        setAlertMessage({ type: 'error', message: problem || 'c0mpute did not finish the banners within 15 minutes. Try again.' })
       }
     } catch (error) {
       console.error('Failed to generate banners:', error)

@@ -1,10 +1,10 @@
 // Drafts an email broadcast (subject + markdown body) from the admin's description.
 // Admin-only; nothing is sent or stored, the page drops the draft into its form.
 //
-// c0mpute writes it first. Its peer nodes take minutes for a draft, longer than one
+// c0mpute writes it. Its peer nodes take minutes for a draft, longer than one
 // edge request may live, so the first call queues a job and returns {pending, jobId};
 // the page re-posts {jobId} until the draft is ready. If c0mpute cannot take the job
-// or the job fails, the frontier models (OpenAI, then Gemini) answer synchronously.
+// or the job fails, the page gets the reason and the admin can try again.
 import { createClient } from 'npm:@supabase/supabase-js@2.76.1'
 import { requireAdmin } from '../_shared/adminAuth.ts'
 import {
@@ -25,45 +25,6 @@ const corsHeaders = {
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
-
-async function askOpenAI(user: string, apiKey: string): Promise<string> {
-  const res = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: Deno.env.get('BROADCAST_AI_MODEL') || 'gpt-4o-mini',
-      messages: [
-        { role: 'system', content: DRAFT_SYSTEM_PROMPT },
-        { role: 'user', content: user },
-      ],
-      temperature: 0.7,
-      response_format: { type: 'json_object' },
-    }),
-    signal: AbortSignal.timeout(45_000),
-  })
-  if (!res.ok) throw new Error(`OpenAI ${res.status}: ${(await res.text()).slice(0, 200)}`)
-  const data = await res.json()
-  return data?.choices?.[0]?.message?.content ?? ''
-}
-
-async function askGemini(user: string, apiKey: string): Promise<string> {
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: DRAFT_SYSTEM_PROMPT }] },
-        contents: [{ parts: [{ text: user }] }],
-        generationConfig: { temperature: 0.7, responseMimeType: 'application/json' },
-      }),
-      signal: AbortSignal.timeout(45_000),
-    },
-  )
-  if (!res.ok) throw new Error(`Gemini ${res.status}: ${(await res.text()).slice(0, 200)}`)
-  const data = await res.json()
-  return data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? '').join('') ?? ''
-}
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 200, headers: corsHeaders })
@@ -87,25 +48,7 @@ Deno.serve(async (req: Request) => {
     }
     const user = buildDraftUserPrompt(description, audience, { subject, content })
 
-    const frontier = async (why: string) => {
-      const providers: Array<[string, () => Promise<string>]> = []
-      const openaiKey = Deno.env.get('OPENAI_API_KEY')
-      const geminiKey = Deno.env.get('GEMINI_API_KEY')
-      if (openaiKey) providers.push(['openai', () => askOpenAI(user, openaiKey)])
-      if (geminiKey) providers.push(['gemini', () => askGemini(user, geminiKey)])
-      let lastError = why
-      for (const [name, ask] of providers) {
-        try {
-          const draft: BroadcastDraft = parseDraft(await ask())
-          return json({ ...draft, provider: name })
-        } catch (error) {
-          const msg = error instanceof Error ? error.message : String(error)
-          console.error(`[draft-email-broadcast] ${name} failed:`, msg)
-          lastError = `${lastError}; ${name}: ${msg.slice(0, 120)}`
-        }
-      }
-      return json({ error: `AI draft failed: ${lastError}` }, 502)
-    }
+    const failed = (why: string) => json({ error: `AI draft failed: ${why}` }, 502)
 
     // Poll a running c0mpute job.
     if (jobId) {
@@ -118,11 +61,11 @@ Deno.serve(async (req: Request) => {
         } catch (error) {
           const msg = error instanceof Error ? error.message : String(error)
           console.error('[draft-email-broadcast] c0mpute answer unusable:', msg, poll.text.slice(0, 300))
-          return frontier(`c0mpute answer unusable: ${msg}`)
+          return failed(`c0mpute answer unusable: ${msg}`)
         }
       }
       console.error('[draft-email-broadcast] c0mpute job failed:', poll.error)
-      return frontier(poll.error)
+      return failed(poll.error)
     }
 
     // Start one.
@@ -133,10 +76,10 @@ Deno.serve(async (req: Request) => {
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error)
         console.error('[draft-email-broadcast] c0mpute start failed:', msg)
-        return frontier(msg)
+        return failed(msg)
       }
     }
-    return frontier('c0mpute disabled')
+    return failed('c0mpute disabled')
   } catch (error) {
     console.error('[draft-email-broadcast] error:', error)
     return json({ error: error instanceof Error ? error.message : String(error) }, 500)

@@ -14,6 +14,11 @@ ACTUAL=$(git rev-parse HEAD)
 
 FILES=(
   "supabase/functions/_shared/listingAssets.ts"
+  "supabase/functions/_shared/c0mpute.ts"
+  "supabase/functions/_shared/c0mputeImage.ts"
+  "supabase/functions/generate-news-post/index.ts"
+  "supabase/functions/draft-email-broadcast/index.ts"
+  "supabase/functions/fetch-metadata/index.ts"
   "supabase/functions/complete-listing/index.ts"
   "supabase/functions/capture-screenshots/index.ts"
   "supabase/functions/generate-banner-images/index.ts"

@@ -1,15 +1,15 @@
-// c0mpute (https://c0mpute.com): the peer network that goes first in every AI
-// provider chain in these functions, through @profullstack/ai-providers. The
-// existing vendor calls (OpenAI, Gemini) stay behind it as the paid tier.
+// c0mpute (https://c0mpute.com): the peer network that runs every AI call in
+// these functions, through @profullstack/ai-providers. There is no paid vendor
+// behind it: when c0mpute cannot answer, the caller says so or goes on without AI.
 //
 // C0MPUTE_API_KEY is an Infernet account key; without one the network's small
 // free tier answers. C0MPUTE_DISABLED=1 skips it.
-import { createAiProviders, extractJson } from 'npm:@profullstack/ai-providers@0.2.0'
+import { createAiProviders, extractJson } from 'npm:@profullstack/ai-providers@0.3.3'
 
 /**
  * The self-hosted edge runtime stops a worker after about 60 s of wall clock,
- * so c0mpute gets most of that and leaves room for one vendor attempt. Peer
- * nodes write about two tokens a second, so long outputs may not finish here.
+ * so c0mpute gets most of that. Peer nodes can be slow, so long outputs may not
+ * finish here.
  */
 export const C0MPUTE_EDGE_TIMEOUT_MS = Number(Deno.env.get('C0MPUTE_TIMEOUT_MS')) || 40_000
 
@@ -51,7 +51,36 @@ export async function askC0mpute(req: C0mputeAsk): Promise<string> {
 
 /** The JSON object in a model's answer, fenced or not, re-serialized. */
 export function jsonText(raw: string): string {
-  return JSON.stringify(extractJson(raw))
+  return JSON.stringify(extractJson(escapeControlCharsInStrings(raw)))
+}
+
+/**
+ * Small open models often put raw newlines/tabs inside JSON string values
+ * ("Bad control character in string literal"). Escape control characters that
+ * sit inside a string literal; leave everything outside strings alone.
+ */
+export function escapeControlCharsInStrings(raw: string): string {
+  let out = ''
+  let inString = false
+  let escaped = false
+  for (const ch of raw) {
+    if (inString) {
+      if (escaped) {
+        escaped = false
+      } else if (ch === '\\') {
+        escaped = true
+      } else if (ch === '"') {
+        inString = false
+      } else if (ch < ' ') {
+        out += ch === '\n' ? '\\n' : ch === '\r' ? '\\r' : ch === '\t' ? '\\t' : ''
+        continue
+      }
+    } else if (ch === '"') {
+      inString = true
+    }
+    out += ch
+  }
+  return out
 }
 
 // ---------------------------------------------------------------------------
@@ -61,9 +90,8 @@ export function jsonText(raw: string): string {
 // job stream, which replays every persisted event, and reads for a few seconds.
 
 const c0mputeUrl = () => (Deno.env.get('C0MPUTE_URL') || 'https://infernetprotocol.com').replace(/\/+$/, '')
-// Non-uncensored house models first: every node pulls them (house-models.json v4),
-// while the abliterated ones are opt-in since 2026-11-09 and served by fewer nodes.
-const HOUSE_MODELS = ['qwen2.5:7b', 'qwen3:4b', 'huihui_ai/qwen3.5-abliterated:9b']
+// The first one answers in about 10 s; the others cover for it when no node serves it.
+const HOUSE_MODELS = ['eriktonon/qwen3.8-uncensored:9b', 'devstral:24b', 'qwen3:4b']
 
 function c0mputeHeaders(): Record<string, string> {
   const key = Deno.env.get('C0MPUTE_API_KEY')
