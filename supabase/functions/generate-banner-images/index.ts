@@ -68,9 +68,9 @@ Deno.serve(async (req: Request) => {
 
     if (jobIds === undefined) {
       const imagePrompts = [
-        `A modern, professional banner image for a tech blog post about: ${title}. Clean design, technology theme, minimalist style, no text`,
-        `An abstract, colorful banner representing: ${title}. Modern design, gradient colors, professional look, suitable for a tech blog, no text`,
-        `A sleek banner image with geometric shapes and tech elements for article: ${title}. Contemporary style, blue and neutral tones, no text`,
+        `Wide modern, professional artwork for a tech blog post about: ${title}. Clean design, technology theme, minimalist style, full bleed to every edge, no border, no text`,
+        `Abstract, colorful artwork representing: ${title}. Modern design, gradient colors, professional look, suitable for a tech blog, full bleed to every edge, no border, no text`,
+        `Sleek artwork with geometric shapes and tech elements for article: ${title}. Contemporary style, blue and neutral tones, full bleed to every edge, no border, no text`,
       ];
       const started: string[] = [];
       let lastError = '';
