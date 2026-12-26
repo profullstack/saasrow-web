@@ -1,5 +1,4 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.76.1'
-import { OpenAI } from 'npm:openai@4.47.1'
 import { askC0mpute, c0mputeEnabled, jsonText } from '../_shared/c0mpute.ts'
 
 const corsHeaders = {
@@ -182,73 +181,28 @@ function parseAiJson(raw: string, metadata: MetaData): AiListing {
   }
 }
 
-async function askOpenAI(prompt: string, apiKey: string): Promise<string> {
-  const openai = new OpenAI({ apiKey })
-  const completion = await openai.chat.completions.create({
-    model: 'gpt-4o-mini',
-    messages: [{ role: 'user', content: prompt }],
-    temperature: 0.7,
-  })
-  return completion.choices[0]?.message?.content || '{}'
-}
-
-async function askGemini(prompt: string, apiKey: string): Promise<string> {
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.7, responseMimeType: 'application/json' },
-      }),
-      signal: AbortSignal.timeout(30_000),
-    },
-  )
-  if (!res.ok) throw new Error(`Gemini ${res.status}: ${(await res.text()).slice(0, 200)}`)
-  const json = await res.json()
-  const text = json?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? '').join('')
-  if (!text) throw new Error('Gemini returned no text')
-  return text
-}
-
 /**
- * Title, description, category and tags from a model. Providers are tried
- * in order and the first one that answers wins: c0mpute (peer network, no
- * vendor key), then OpenAI when it has credits, otherwise Gemini. A provider with no key is skipped; if all fail we fall
- * back to the page's own title and meta description rather than blocking
- * the submission.
+ * Title, description, category and tags from a model on c0mpute. When it does
+ * not answer we fall back to the page's own title and meta description rather
+ * than blocking the submission.
  */
 async function generateWithAI(url: string, metadata: MetaData): Promise<AiListing> {
   console.log('[AI] Starting AI generation for URL:', url)
-  const prompt = buildPrompt(url, metadata)
-  const providers: Array<[string, () => Promise<string>]> = []
   // Shorter than the other functions: a listing submission waits on this,
   // and the page's own metadata is an acceptable answer.
   if (c0mputeEnabled()) {
-    providers.push([
-      'c0mpute',
-      async () =>
-        jsonText(await askC0mpute({ user: prompt, temperature: 0.7, maxTokens: 600, timeoutMs: 30_000, feature: 'saasrow.fetch-metadata' })),
-    ])
-  }
-  const openaiKey = Deno.env.get('OPENAI_API_KEY')
-  const geminiKey = Deno.env.get('GEMINI_API_KEY')
-  if (openaiKey) providers.push(['openai', () => askOpenAI(prompt, openaiKey)])
-  if (geminiKey) providers.push(['gemini', () => askGemini(prompt, geminiKey)])
-  if (providers.length === 0) console.warn('[AI] c0mpute disabled and no OPENAI_API_KEY or GEMINI_API_KEY configured, falling back to metadata only')
-
-  for (const [name, ask] of providers) {
     try {
-      console.log(`[AI] Asking ${name}...`)
-      const raw = await ask()
-      console.log(`[AI] ${name} raw response:`, raw.substring(0, 200))
+      const raw = jsonText(
+        await askC0mpute({ user: buildPrompt(url, metadata), temperature: 0.7, maxTokens: 600, timeoutMs: 30_000, feature: 'saasrow.fetch-metadata' }),
+      )
       const result = parseAiJson(raw, metadata)
-      console.log(`[AI] Final data from ${name}:`, result)
+      console.log('[AI] Final data from c0mpute:', result)
       return result
     } catch (error) {
-      console.error(`[AI] ${name} failed:`, error instanceof Error ? error.message : String(error))
+      console.error('[AI] c0mpute failed:', error instanceof Error ? error.message : String(error))
     }
+  } else {
+    console.warn('[AI] c0mpute disabled, using page metadata only')
   }
 
   return {
