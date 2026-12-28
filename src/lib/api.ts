@@ -62,6 +62,30 @@ export async function getAllSubmissions(): Promise<Submission[]> {
   }
 }
 
+// Columns the public listing page may see. Never add management_token (it is a
+// login credential for /manage and the write API) or payment ids: this object is
+// serialised into the page. anon has no SELECT on those columns since
+// migration 20261228060000, so select('*') would fail here.
+const DETAIL_COLUMNS = [
+  'id', 'title', 'url', 'description', 'category', 'tags', 'logo', 'image', 'status',
+  'tier', 'featured', 'is_featured', 'featured_until', 'analytics_enabled', 'homepage_featured',
+  'custom_profile_url', 'newsletter_featured', 'monthly_analytics_enabled', 'social_media_mentions',
+  'category_logo_enabled', 'submitted_at', 'created_at', 'view_count', 'upvotes', 'downvotes',
+  'share_count', 'last_share_reset', 'user_id', 'updated_at', 'expires_at', 'last_renewed_at',
+  'renewal_count', 'use_cases', 'audiences', 'platforms', 'pricing_model', 'alternatives',
+  'assets_checked_at', 'badge_verified_at', 'badge_checked_at', 'badge_lost_at', 'badge_grace_until',
+  'badge_exempt', 'badge_email_state', 'badge_email_at', 'enhanced', 'source', 'approved_at',
+].join(', ')
+
+const SECRET_FIELDS = ['management_token', 'stripe_payment_id', 'payment_id'] as const
+
+/** Drop credential fields from a listing before it reaches a page or client. */
+export function stripSecrets<T extends object>(row: T): T {
+  const copy = { ...row } as Record<string, unknown>
+  for (const k of SECRET_FIELDS) delete copy[k]
+  return copy as T
+}
+
 export async function getSubmissionById(id: string): Promise<Submission | null> {
   // Query directly by ID so we find items regardless of the edge function's
   // status filter or pagination limit.
@@ -70,15 +94,16 @@ export async function getSubmissionById(id: string): Promise<Submission | null> 
     const sb = await createSupabaseServerClient()
     const { data, error } = await sb
       .from('software_submissions')
-      .select('*')
+      .select(DETAIL_COLUMNS)
       .eq('id', id)
       .maybeSingle()
-    if (!error && data) return data as Submission
+    if (!error && data) return stripSecrets(data as unknown as Submission)
   } catch {
     // fall through to edge function fallback
   }
   const all = await getAllSubmissions()
-  return all.find((s) => s.id === id) ?? null
+  const hit = all.find((s) => s.id === id)
+  return hit ? stripSecrets(hit) : null
 }
 
 export async function getSubmissionsByCategory(category: string): Promise<Submission[]> {
