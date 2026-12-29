@@ -76,6 +76,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           since={2025}
           links={[
             { label: 'About', href: '/about' },
+            { label: 'Pricing', href: '/featured' },
             { label: 'Blog', href: '/blog' },
             { label: 'Developers', href: '/developers' },
             { label: 'Privacy', href: '/privacy' },
