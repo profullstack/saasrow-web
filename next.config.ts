@@ -25,6 +25,12 @@ const config: NextConfig = {
       ? [{ protocol: 'https', hostname: supabaseHost, pathname: '/storage/v1/object/public/**' }]
       : [],
   },
+  // /pricing is where people look for prices; the plans and the buy buttons are
+  // on /featured. Permanent (308). /pricing/ lands there too: Next drops the
+  // trailing slash first.
+  async redirects() {
+    return [{ source: '/pricing', destination: '/featured', permanent: true }]
+  },
 }
 
 export default config
