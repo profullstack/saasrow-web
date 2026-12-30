@@ -80,7 +80,7 @@ The same keys work for the REST API (`Authorization: Bearer …`) and the MCP
 server:
 
 ```bash
-claude mcp add --transport http saasrow https://saasrow.pwa.pit.world/api/mcp \
+claude mcp add --transport http saasrow https://saasrow.pwa.pit.world/mcp \
   --header "Authorization: Bearer sr_…"
 ```
 

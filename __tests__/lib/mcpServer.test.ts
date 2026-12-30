@@ -520,7 +520,7 @@ describe('credit codes and invites over MCP', () => {
 
   it('create_invite builds links from the request host', async () => {
     createInviteFor.mockResolvedValue({ id: 'i1', code: 'INV-1', url: 'x' })
-    const request = new Request('http://localhost:3000/api/mcp', { headers: { host: 'localhost:3000' } })
+    const request = new Request('http://localhost:3000/mcp', { headers: { host: 'localhost:3000' } })
     await handleMcpMessage(
       { id: 1, method: 'tools/call', params: { name: 'create_invite', arguments: { note: 'for Carol' } } },
       { principal, request },

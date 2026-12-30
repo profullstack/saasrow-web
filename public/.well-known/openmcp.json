@@ -1,6 +1,6 @@
 {
   "openmcp": "0.1",
-  "mcp": "https://saasrow.pwa.pit.world/api/mcp",
+  "mcp": "https://saasrow.pwa.pit.world/mcp",
   "name": "saasrow",
   "description": "A directory of SaaS products, searchable by what they do.",
   "url": "https://saasrow.pwa.pit.world",

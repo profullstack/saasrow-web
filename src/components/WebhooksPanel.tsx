@@ -206,7 +206,7 @@ export function WebhooksPanel({ managementToken }: { managementToken: string }) 
       <p className="text-white/50 font-ubuntu text-sm mt-2 mb-4">
         Also from the terminal (<code className="text-[#4FFFE3] font-mono">saasrow webhooks</code>),
         the <a href="/api/v1" className="text-[#4FFFE3] hover:underline">API</a> and the{' '}
-        <a href="/api/mcp" className="text-[#4FFFE3] hover:underline">MCP server</a>.
+        <a href="/mcp" className="text-[#4FFFE3] hover:underline">MCP server</a>.
       </p>
 
       {error && (

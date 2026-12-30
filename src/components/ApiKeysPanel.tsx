@@ -147,7 +147,7 @@ export function ApiKeysPanel({ managementToken }: Props) {
               API reference
             </a>
             {' · '}
-            <a href="/api/mcp" className="text-[#4FFFE3] hover:underline">
+            <a href="/mcp" className="text-[#4FFFE3] hover:underline">
               MCP server
             </a>
           </p>

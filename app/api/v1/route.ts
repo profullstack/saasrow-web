@@ -175,7 +175,7 @@ export function GET() {
         },
       },
       mcp: {
-        url: `${base}/api/mcp`,
+        url: `${base}/mcp`,
         transport: 'streamable-http',
         description:
           'Model Context Protocol server exposing the same directory as callable tools, plus listing management with an API key.',
