@@ -14,7 +14,7 @@ your own listings) needs an account; see [Accounts and API keys](#accounts-and-a
 | Search engines | `/sitemap.xml`, JSON-LD on every page | `app/sitemap.ts`, `src/lib/structuredData.ts` |
 | AI assistants | `/llms.txt`, `/llms-full.txt`, `/software/{id}/markdown` | `src/lib/markdownExport.ts` |
 | Public API | `/api/v1` | `app/api/v1/**`, `src/lib/distribution.ts` |
-| MCP server | `/api/mcp` | `src/lib/mcpServer.ts` |
+| MCP server | `/mcp` | `src/lib/mcpServer.ts` |
 | CLI | `npx @profullstack/saasrow` | `cli/` |
 | Marketing page | `/distribution` | `src/views/Distribution.tsx` |
 
@@ -154,7 +154,7 @@ doppler run -p saasrow -c prd -- npx next start -p 3117
 
 curl "localhost:3117/api/v1/products?use_case=analytics&pricing_model=free"
 curl "localhost:3117/llms.txt"
-curl -X POST localhost:3117/api/mcp -H 'Content-Type: application/json' \
+curl -X POST localhost:3117/mcp -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```
 
@@ -194,7 +194,7 @@ of the `submissions` function.
 ## Connecting the MCP server
 
 ```bash
-claude mcp add --transport http saasrow https://www.saasrow.com/api/mcp
+claude mcp add --transport http saasrow https://www.saasrow.com/mcp
 ```
 
 The server is stateless (no session id, no SSE stream), which is a legal

@@ -40,6 +40,8 @@ export const gateway = createGateway({
   coinpay: { apiKey: env("COINPAY_X402_KEY") },
   payTo: env("CRAWL_PAY_TO"),
   contact: "mailto:support@saasrow.com",
+  // An agent using the directory over MCP is a customer, not a crawler.
+  openPaths: ["/mcp"],
   freeQuota: {
     requests: SUBMIT_DAILY_LIMIT,
     windowSeconds: 24 * 60 * 60,

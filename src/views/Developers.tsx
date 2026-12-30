@@ -185,10 +185,10 @@ saasrow vocabulary`}</Code>
             lead="AI agents reach the directory over the Model Context Protocol. Without a key they can search; with one they can list your product for you."
           >
             <Code>{`# read-only
-claude mcp add --transport http saasrow ${siteUrl}/api/mcp
+claude mcp add --transport http saasrow ${siteUrl}/mcp
 
 # with an API key: your agent can create and manage your listings
-claude mcp add --transport http saasrow ${siteUrl}/api/mcp \\
+claude mcp add --transport http saasrow ${siteUrl}/mcp \\
   --header "Authorization: Bearer sr_…"`}</Code>
             <p>
               Or in any MCP client config:
@@ -197,7 +197,7 @@ claude mcp add --transport http saasrow ${siteUrl}/api/mcp \\
   "mcpServers": {
     "saasrow": {
       "type": "http",
-      "url": "${siteUrl}/api/mcp",
+      "url": "${siteUrl}/mcp",
       "headers": { "Authorization": "Bearer sr_…" }
     }
   }
@@ -221,7 +221,7 @@ claude mcp add --transport http saasrow ${siteUrl}/api/mcp \\
               </table>
             </div>
             <p>
-              The server is stateless streamable HTTP. Details at <A href="/api/mcp">/api/mcp</A>.
+              The server is stateless streamable HTTP. Details at <A href="/mcp">/mcp</A>.
             </p>
           </Section>
 

@@ -443,7 +443,7 @@ async function callTool(name: string, args: Record<string, unknown>, ctx: McpCon
   if (WRITE_TOOL_NAMES.has(name) && !ctx.principal) {
     return toolError(
       `${name} needs an account. Connect with an API key: ` +
-        `claude mcp add --transport http saasrow ${siteUrl()}/api/mcp --header "Authorization: Bearer sr_…". ` +
+        `claude mcp add --transport http saasrow ${siteUrl()}/mcp --header "Authorization: Bearer sr_…". ` +
         'Create a key with `npx @profullstack/saasrow login` or from your listing management page.',
     )
   }

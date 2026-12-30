@@ -80,7 +80,7 @@ describe('llmsTxt', () => {
       '/api/v1',
       '/api/v1/products',
       '/api/v1/vocabulary',
-      '/api/mcp',
+      '/mcp',
       '/llms-full.txt',
     ]) {
       expect(txt).toContain(`https://www.saasrow.com${path}`)

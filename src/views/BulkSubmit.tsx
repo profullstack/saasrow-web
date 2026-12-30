@@ -92,7 +92,7 @@ curl -X POST https://saasrow.pwa.pit.world/api/submit/bulk \\
 curl https://saasrow.pwa.pit.world/api/submit/bulk/<batchId>
 
 # MCP (tools submit_domains and batch_status)
-claude mcp add --transport http saasrow https://saasrow.pwa.pit.world/api/mcp`}
+claude mcp add --transport http saasrow https://saasrow.pwa.pit.world/mcp`}
             </pre>
           </section>
         </main>

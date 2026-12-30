@@ -101,7 +101,7 @@ export default function DistributionPage({ stats, siteUrl, botCount }: Props) {
               AI agents and dev tools reach the directory over the Model Context Protocol
               — the same data as callable tools. Add a key and the agent can list your
               product for you.
-              <Code>{`claude mcp add --transport http saasrow ${siteUrl}/api/mcp`}</Code>
+              <Code>{`claude mcp add --transport http saasrow ${siteUrl}/mcp`}</Code>
             </Channel>
 
             <Channel title="Command line">
@@ -195,8 +195,8 @@ export default function DistributionPage({ stats, siteUrl, botCount }: Props) {
                 — the controlled filter terms
               </li>
               <li>
-                <a href="/api/mcp" className="text-[#4fffe3] hover:underline">
-                  /api/mcp
+                <a href="/mcp" className="text-[#4fffe3] hover:underline">
+                  /mcp
                 </a>{' '}
                 — MCP server details
               </li>

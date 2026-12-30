@@ -57,7 +57,7 @@ npm run preview
 ## Public API, MCP server and CLI
 
 The directory is readable without a key at `/api/v1` and over MCP at
-`/api/mcp`. With an account (an email address verified by a one-time code)
+`/mcp`. With an account (an email address verified by a one-time code)
 you can create and manage free listings and API keys through the same API,
 the MCP write tools, or the CLI in `cli/`:
 
