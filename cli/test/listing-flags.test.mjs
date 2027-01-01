@@ -54,3 +54,8 @@ test('--from - seeds the body from stdin and flags override', () => {
 test('--from rejects a JSON array', () => {
   assert.throws(() => listingBodyFromFlags({ from: '-' }, { readStdin: () => '[]' }), /JSON object/)
 })
+
+test('maps --badge-url, and an empty one clears it', () => {
+  assert.deepEqual(listingBodyFromFlags({ 'badge-url': 'https://acme.example/featured-on' }), { badge_url: 'https://acme.example/featured-on' })
+  assert.deepEqual(listingBodyFromFlags({ 'badge-url': '' }), { badge_url: '' })
+})

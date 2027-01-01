@@ -10,6 +10,7 @@ const STRING_FIELDS = [
   ['description', ['description']],
   ['category', ['category']],
   ['pricing_model', ['pricing-model', 'pricing_model']],
+  ['badge_url', ['badge-url', 'badge_url']],
 ]
 
 const LIST_FIELDS = [
@@ -65,4 +66,7 @@ export const LISTING_FLAG_HELP = `  --name <text>            product name (alias
   --platforms a,b          controlled vocabulary
   --pricing-model <term>   controlled vocabulary
   --alternatives a,b       products this one is an alternative to
+  --badge-url <url>        page on your own site that carries the badge (e.g. a
+                           "Featured on" page), checked besides the homepage;
+                           same domain as --website; --badge-url "" clears it
   --from <file.json|->     read fields from a JSON object; flags override`

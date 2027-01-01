@@ -272,7 +272,11 @@ claude mcp add --transport http saasrow ${siteUrl}/mcp \\
               <span className="text-white font-mono">audiences</span>,{' '}
               <span className="text-white font-mono">platforms</span>,{' '}
               <span className="text-white font-mono">pricing_model</span> and{' '}
-              <span className="text-white font-mono">alternatives</span> are optional. Vocabulary
+              <span className="text-white font-mono">alternatives</span> are optional.{' '}
+              <span className="text-white font-mono">badge_url</span> (optional) is a page on the
+              listing&apos;s own domain that carries the badge, such as a &quot;Featured on&quot; page; the
+              badge check reads it first, then the homepage, and <span className="text-white font-mono">null</span>{' '}
+              clears it. Vocabulary
               terms outside <A href="/api/v1/vocabulary">the closed lists</A> are dropped, never
               rejected. A website that is already listed returns 409. Errors come back as{' '}
               <span className="text-white font-mono">{`{ "error": { "status", "message" } }`}</span>.

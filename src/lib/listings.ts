@@ -10,6 +10,7 @@ import type { ApiPrincipal } from './apiAuth'
 import { badgeAdvice, badgeSnippets, badgeState } from './badgeShared'
 import { ENHANCED_PITCH, hasEnhancedTier, type EnhancedListing } from './enhanced'
 import { LISTING_IMAGE_RULES, checkListingImage, type ListingImageKind } from './listingImageRules'
+import { normalizeBadgeUrl, usableBadgeUrl } from './badgeUrl'
 
 // Owned-listing operations behind the authenticated API, the MCP write tools
 // and the CLI. Everything here is scoped to the caller's user id; a listing
@@ -18,7 +19,7 @@ import { LISTING_IMAGE_RULES, checkListingImage, type ListingImageKind } from '.
 /** How many not-yet-approved listings one account may hold. Spam brake. */
 export const MAX_PENDING_LISTINGS = 25
 
-const OWNED_COLUMNS = `${PUBLIC_COLUMNS}, status, tier, expires_at, management_token, submitted_at, badge_verified_at, badge_checked_at, badge_grace_until, badge_exempt, enhanced`
+const OWNED_COLUMNS = `${PUBLIC_COLUMNS}, status, tier, expires_at, management_token, submitted_at, badge_verified_at, badge_checked_at, badge_grace_until, badge_exempt, enhanced, badge_url`
 
 type OwnedRow = Submission & {
   status: string
@@ -31,6 +32,7 @@ type OwnedRow = Submission & {
   badge_grace_until?: string | null
   badge_exempt?: boolean | null
   enhanced?: EnhancedListing | null
+  badge_url?: string | null
 }
 
 /** The public product shape plus the owner-only fields. */
@@ -48,6 +50,8 @@ export function serializeOwnedListing(row: OwnedRow) {
     // Free listings are live only while their site carries the badge
     // (status 'unverified' = not accepted until it does; 'badge_required' =
     // approved, hidden until it does).
+    // Where the badge is looked for besides the homepage (null: homepage only).
+    badge_url: row.badge_url ?? null,
     badge: {
       ...badgeState(row),
       html: badgeSnippets(row, base).dark.html,
@@ -155,6 +159,11 @@ export async function createListing(principal: ApiPrincipal, input: unknown) {
   }
 
   await assertUrlFree(fields.url)
+  if (fields.badge_url !== undefined) {
+    const b = normalizeBadgeUrl(fields.badge_url, fields.url)
+    if (!b.ok) throw new ApiError(400, b.error)
+    fields.badge_url = b.url
+  }
 
   const { data, error } = await supabase
     .from('software_submissions')
@@ -195,6 +204,7 @@ export async function updateOwnedListing(principal: ApiPrincipal, id: string, in
   if (patch.enhanced && !hasEnhancedTier(current.tier)) {
     throw new ApiError(403, `${ENHANCED_PITCH} comes with Featured ($2 lifetime) and Premium: ${siteUrl()}/featured`)
   }
+  Object.assign(patch, badgeUrlPatch(current, patch))
 
   const supabase = getSupabaseAdmin()
   const { data, error } = await supabase
@@ -206,6 +216,29 @@ export async function updateOwnedListing(principal: ApiPrincipal, id: string, in
     .single()
   if (error) throw new Error(`updateOwnedListing failed: ${error.message}`)
   return serializeOwnedListing(data as unknown as OwnedRow)
+}
+
+/**
+ * The badge_url part of an update: a new value must be on the listing's own
+ * domain (the website as it will be after this update), and a website moved
+ * to another domain drops an override that no longer fits. Whenever the
+ * override changes, the listing is re-checked within a minute.
+ */
+export function badgeUrlPatch(
+  current: { url: string; badge_url?: string | null },
+  patch: { url?: string; badge_url?: string | null },
+): { badge_url?: string | null; badge_checked_at?: null } {
+  const url = patch.url ?? current.url
+  let next: string | null | undefined
+  if (patch.badge_url !== undefined) {
+    const b = normalizeBadgeUrl(patch.badge_url, url)
+    if (!b.ok) throw new ApiError(400, b.error)
+    next = b.url
+  } else if (patch.url && current.badge_url && !usableBadgeUrl(current.badge_url, url)) {
+    next = null
+  }
+  if (next === undefined) return {}
+  return next === (current.badge_url ?? null) ? { badge_url: next } : { badge_url: next, badge_checked_at: null }
 }
 
 export async function deleteOwnedListing(principal: ApiPrincipal, id: string): Promise<void> {

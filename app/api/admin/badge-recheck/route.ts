@@ -26,7 +26,7 @@ export async function POST(req: Request) {
 
   const { data, error } = await getSupabaseAdmin()
     .from('software_submissions')
-    .select('id, url, badge_verified_at')
+    .select('id, url, badge_url, badge_verified_at')
     .in('id', ids)
   if (error) return jsonResponse({ error: error.message }, 500)
 

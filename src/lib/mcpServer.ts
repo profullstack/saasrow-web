@@ -108,6 +108,11 @@ const LISTING_PROPERTIES = {
     items: { type: 'string' },
     description: 'Names of products this one is an alternative to (max 10).',
   },
+  badge_url: {
+    type: ['string', 'null'],
+    description:
+      "Optional: the page on the product's own site where the SaaSRow badge is placed (e.g. a \"Featured on\" page), checked besides the homepage. Must be on the same domain as website (apex or a subdomain). null clears it.",
+  },
 } as const
 
 export const READ_TOOLS = [
