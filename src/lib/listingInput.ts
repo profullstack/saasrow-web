@@ -40,6 +40,12 @@ export interface ListingFields {
   alternatives: string[]
   /** Featured and Premium listings only: overview, features, pricing, who it is for. */
   enhanced?: EnhancedListing | null
+  /**
+   * Optional page on the listing's own domain where the badge lives (checked
+   * besides the homepage). Carried raw here: whether it is on the listing's
+   * domain needs the stored website, so src/lib/listings.ts decides.
+   */
+  badge_url?: string | null
 }
 
 export type ListingValidation =
@@ -179,6 +185,12 @@ export function validateListingInput(
   // Sending {} or null clears the enhanced sections. Whether the listing's
   // tier may have them is the caller's check (it needs the stored tier).
   if (body.enhanced !== undefined) value.enhanced = cleanEnhanced(body.enhanced)
+
+  const badgeUrl = pick(body, 'badge_url', 'badgeUrl')
+  if (badgeUrl !== undefined) {
+    if (badgeUrl === null || typeof badgeUrl === 'string') value.badge_url = badgeUrl === null ? null : badgeUrl.trim() || null
+    else errors.push('badge_url must be a URL string or null')
+  }
 
   if (partial && Object.keys(value).length === 0 && errors.length === 0) {
     errors.push('nothing to update')

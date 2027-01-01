@@ -57,7 +57,13 @@ saasrow listings images <id> --logo logo.png --cover cover.jpg   # PNG, JPEG, We
 saasrow listings delete <id>
 saasrow badge <id>            # the badge a free listing needs on its site
 saasrow badge <id> --check    # re-check the site now; exit 1 while it is missing
+saasrow listings update <id> --badge-url https://acme.example/featured-on   # badge on a "Featured on" page
+saasrow listings update <id> --badge-url ""                                 # back to the homepage only
 ```
+
+`--badge-url` is optional: a page on your own site (same domain as the
+listing's website, or a subdomain of it) that carries the badge. It is checked
+first, then the homepage as before.
 
 A new free listing is reviewed only once its website carries the SaaSRow badge
 (status `unverified` until then), exactly like a submission from the website. `--from listing.json` reads the same fields from

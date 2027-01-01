@@ -111,3 +111,13 @@ describe('normalizeListingUrl', () => {
     expect(normalizeListingUrl('').error).toMatch(/required/)
   })
 })
+
+describe('badge_url', () => {
+  it('carries badge_url through (domain is checked against the stored website later)', () => {
+    const r = validateListingInput({ badge_url: ' https://acme.com/featured ' }, { partial: true })
+    expect(r).toEqual({ ok: true, value: { badge_url: 'https://acme.com/featured' } })
+    expect(validateListingInput({ badge_url: null }, { partial: true })).toEqual({ ok: true, value: { badge_url: null } })
+    expect(validateListingInput({ badge_url: '' }, { partial: true })).toEqual({ ok: true, value: { badge_url: null } })
+    expect(validateListingInput({ badge_url: 5 }, { partial: true }).ok).toBe(false)
+  })
+})

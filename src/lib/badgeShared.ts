@@ -254,12 +254,12 @@ export function badgeState(row: BadgeColumns, now: Date = new Date()): BadgeStat
 }
 
 /** One line telling the owner what to do next (API, CLI, MCP and the manage page). */
-export function badgeAdvice(row: BadgeColumns & { url?: string }, siteUrl: string, now: Date = new Date()): string {
+export function badgeAdvice(row: BadgeColumns & { url?: string; badge_url?: string | null }, siteUrl: string, now: Date = new Date()): string {
   const s = badgeState(row, now)
   const featured = `${siteUrl.replace(/\/+$/, '')}/featured`
   if (!s.required) return 'This listing does not need the badge.'
   if (s.verified) return 'Badge verified. Keep it on your site: we re-check daily, and removing it hides the listing after 3 days.'
-  const where = row.url ? ` on ${row.url}` : ' on your homepage'
+  const where = row.badge_url ? ` on ${row.badge_url} (or ${row.url ?? 'your homepage'})` : row.url ? ` on ${row.url}` : ' on your homepage'
   if (s.hidden) return `Your listing is approved but hidden until the badge is${where}. Add the HTML, then check again. Or upgrade to Featured ($2 lifetime) at ${featured}: no badge needed.`
   if (s.grace_until) return `Free listings need the badge${where} by ${s.grace_until.slice(0, 10)}, or the listing is hidden. Featured ($2 lifetime) at ${featured} needs no badge.`
   return `Not accepted yet: free listings are reviewed only once the badge is${where}. Add the HTML, then check again, and it goes to review. Featured ($2 lifetime) at ${featured} needs no badge.`

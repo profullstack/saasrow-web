@@ -4,6 +4,7 @@ import { siteUrl } from './structuredData'
 import { safeFetch, type SafeFetch } from './safeFetch'
 import { BADGE_HOSTS, badgeAdvice, badgeSnippets, badgeState, linksBack, siteHost, type BadgeColumns, type BadgeListing } from './badgeShared'
 import { fetchOwned } from './listings'
+import { usableBadgeUrl } from './badgeUrl'
 import type { ApiPrincipal } from './apiAuth'
 
 /**
@@ -74,6 +75,8 @@ export async function badgeListingBySite(site: string): Promise<(BadgeListing & 
 export interface BadgeCheckRow {
   id: string
   url: string
+  /** The owner's badge location override (a page on their own domain), checked first. */
+  badge_url?: string | null
   badge_verified_at?: string | null
 }
 
@@ -90,8 +93,13 @@ export interface BadgeCheckResult {
   status: string | null
 }
 
-/** The listing's URL and its site root: where a footer badge would be. */
-export function pagesToCheck(url: string, site = siteUrl()): string[] {
+/**
+ * The listing's URL and its site root: where a footer badge would be. With a
+ * badge location set (and still on the listing's own domain) that page comes
+ * first; the homepage is still looked at, so setting one never makes the
+ * check stricter.
+ */
+export function pagesToCheck(url: string, site = siteUrl(), badgeUrl?: string | null): string[] {
   try {
     const u = new URL(url)
     // A listing whose URL is SaaSRow itself would "link back" through our own
@@ -103,7 +111,8 @@ export function pagesToCheck(url: string, site = siteUrl()): string[] {
       // not a URL: the built-in hosts still apply
     }
     if (ours.has(u.host.replace(/^www\./, '').toLowerCase())) return []
-    return [...new Set([u.href, `${u.origin}/`])]
+    const override = usableBadgeUrl(badgeUrl, url)
+    return [...new Set([...(override ? [override] : []), u.href, `${u.origin}/`])]
   } catch {
     return [url] // the submitted URL is all we have
   }
@@ -113,7 +122,7 @@ export async function checkBadge(
   row: BadgeCheckRow,
   { fetchFn = safeFetch, site = siteUrl() }: { fetchFn?: SafeFetch; site?: string } = {},
 ): Promise<BadgeCheckResult> {
-  const looked = pagesToCheck(row.url, site)
+  const looked = pagesToCheck(row.url, site, row.badge_url)
   let found: string | null = null
   let reachable = false
   for (const page of looked) {
@@ -194,7 +203,7 @@ export function startBadgeChecks(intervalMs = 60_000): void {
   timer.unref?.()
 }
 
-type OwnedBadgeRow = BadgeColumns & { id: string; title: string; url: string }
+type OwnedBadgeRow = BadgeColumns & { id: string; title: string; url: string; badge_url?: string | null }
 
 /** Everything an owner needs to place the badge: state, snippets and what to do next. */
 export function badgePayload(row: OwnedBadgeRow, site = siteUrl()) {
@@ -202,6 +211,7 @@ export function badgePayload(row: OwnedBadgeRow, site = siteUrl()) {
   return {
     listing_id: row.id,
     url: row.url,
+    badge_url: row.badge_url ?? null,
     status: row.status ?? null,
     ...badgeState(row),
     page: snip.page,

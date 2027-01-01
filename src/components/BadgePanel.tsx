@@ -6,7 +6,7 @@ import { badgeSnippets, badgeState, type BadgeColumns } from '../lib/badgeShared
 const FALLBACK_SITE = 'https://saasrow.pwa.pit.world'
 
 interface BadgePanelProps {
-  listing: BadgeColumns & { id: string; title: string; url: string }
+  listing: BadgeColumns & { id: string; title: string; url: string; badge_url?: string | null }
   /** With a management token the owner can re-check the site at once. */
   managementToken?: string
   /** Called with the listing's fresh badge columns and status after a check. */
@@ -95,8 +95,14 @@ export function BadgePanel({ listing, managementToken, onChecked, className = ''
           ? 'Keep it there: we re-check every day, and a listing whose badge is gone is hidden after 3 days.'
           : (
             <>
-              Free listings are live while <span className="text-white break-all">{listing.url}</span> links back to its
-              SaaSRow page. Paste this where it appears in the page&apos;s HTML (the footer works). Or{' '}
+              Free listings are live while <span className="text-white break-all">{listing.url}</span>
+              {listing.badge_url ? (
+                <>
+                  {' '}or your badge page <span className="text-white break-all">{listing.badge_url}</span>
+                </>
+              ) : null}{' '}
+              links back to its SaaSRow page. Paste this where it appears in the page&apos;s HTML (the footer works, or a
+              &quot;Featured on&quot; page: set it as Badge page under Edit). Or{' '}
               <a href="/featured" className="text-[#E0FF04] underline">go Featured for $2 lifetime</a>: no badge needed.
             </>
           )}

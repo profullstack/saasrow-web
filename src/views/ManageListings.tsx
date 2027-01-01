@@ -50,6 +50,7 @@ interface Submission {
   badge_grace_until?: string | null
   badge_exempt?: boolean | null
   enhanced?: EnhancedListing | null
+  badge_url?: string | null
 }
 
 interface SubscriptionInfo {
@@ -182,6 +183,7 @@ export default function ManageListings() {
       tags: submission.tags || [],
       logo: submission.logo,
       image: submission.image,
+      badge_url: submission.badge_url ?? '',
       socialLinks: submission.social_links || []
     })
   }
@@ -298,6 +300,8 @@ export default function ManageListings() {
           description: formData.description,
           category: formData.category,
           tags: formData.tags || [],
+          // Optional badge location on their own domain; empty clears it.
+          badge_url: formData.badge_url ? formData.badge_url.trim() : null,
         }),
       })
 
@@ -616,6 +620,25 @@ export default function ManageListings() {
                         className="w-full px-4 py-3 bg-[#1a1a1a] border border-white/10 rounded-xl text-white placeholder-white/40 focus:ring-2 focus:ring-[#4FFFE3] focus:border-transparent font-ubuntu"
                         required
                       />
+                    </div>
+
+                    <div>
+                      <label htmlFor="badge-url" className="block text-sm font-medium text-white/90 mb-2 font-ubuntu">
+                        Badge page (optional)
+                      </label>
+                      <input
+                        id="badge-url"
+                        type="url"
+                        value={formData.badge_url ?? ''}
+                        onChange={(e) => setFormData({ ...formData, badge_url: e.target.value })}
+                        placeholder="https://yoursite.com/featured-on"
+                        className="w-full px-4 py-3 bg-[#1a1a1a] border border-white/10 rounded-xl text-white placeholder-white/40 focus:ring-2 focus:ring-[#4FFFE3] focus:border-transparent font-ubuntu"
+                      />
+                      <p className="text-white/50 text-xs mt-1 font-ubuntu">
+                        Keep your directory badges on one page (like &quot;Featured on&quot;)? Put its address here and we look
+                        for the SaaSRow badge there as well as on your homepage. It must be on your listing&apos;s own domain
+                        (or a subdomain of it). Leave empty to use the homepage only.
+                      </p>
                     </div>
 
                     <div>

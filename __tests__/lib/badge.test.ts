@@ -247,6 +247,35 @@ describe('checkBadge', () => {
     expect(pagesToCheck(`https://www.saasrow.pwa.pit.world/software/${ID}`, SITE)).toEqual([])
   })
 
+  it('looks at the badge page first, then the homepage, when an override is set', async () => {
+    const { pagesToCheck } = await import('@/lib/badge')
+    expect(pagesToCheck('https://sureconnect.ai', SITE, 'https://sureconnect.ai/featured-on')).toEqual([
+      'https://sureconnect.ai/featured-on',
+      'https://sureconnect.ai/',
+    ])
+    // A stored override on another domain is ignored, never fetched.
+    expect(pagesToCheck('https://sureconnect.ai', SITE, 'https://evil.com/featured-on')).toEqual(['https://sureconnect.ai/'])
+    expect(pagesToCheck('https://sureconnect.ai', SITE, null)).toEqual(['https://sureconnect.ai/'])
+  })
+
+  it('verifies from the badge page and still requires the link to this listing', async () => {
+    const { checkBadge } = await import('@/lib/badge')
+    const override = { id: ID, url: 'https://sureconnect.ai', badge_url: 'https://sureconnect.ai/featured-on', badge_verified_at: null }
+    const fetchFn = vi.fn(async (url: string) =>
+      url.endsWith('/featured-on') ? page(`<a href="https://saasrow.com/software/${ID}">x</a>`) : page('<p>home</p>'),
+    )
+    const r = await checkBadge(override, { fetchFn, site: SITE })
+    expect(r.verified).toBe(true)
+    expect(r.found_on).toBe('https://sureconnect.ai/featured-on')
+    expect(fetchFn.mock.calls[0][0]).toBe('https://sureconnect.ai/featured-on')
+
+    updates.length = 0
+    const other = vi.fn(async () => page('<a href="https://saasrow.com/software/00000000-0000-4000-8000-000000000000">x</a>'))
+    const r2 = await checkBadge(override, { fetchFn: other, site: SITE })
+    expect(r2.verified).toBe(false)
+    expect(r2.looked).toEqual(['https://sureconnect.ai/featured-on', 'https://sureconnect.ai/'])
+  })
+
   it('verifies when either page links back', async () => {
     const { checkBadge } = await import('@/lib/badge')
     const fetchFn = vi.fn(async (url: string) =>
