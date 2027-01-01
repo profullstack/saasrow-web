@@ -1,6 +1,7 @@
 import { corsPreflight, errorToResponse, jsonResponse, readJsonBody } from '@/lib/publicApi'
 import { requirePrincipal } from '@/lib/apiAuth'
 import { setDisplayName } from '@/lib/karma'
+import { isAdFree } from '@/lib/adFree'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,6 +17,7 @@ export async function GET(req: Request) {
       user: { id: principal.userId, email: principal.email },
       authenticated_via: principal.via,
       key_id: principal.keyId,
+      ad_free: await isAdFree(principal.email),
     })
   } catch (error) {
     return errorToResponse(error, 'api/v1/me')
